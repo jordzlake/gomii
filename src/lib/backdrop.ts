@@ -5,7 +5,7 @@
 // scene is laid out at random each time it appears, then drifts, breathes or
 // grows slowly. The app moves to a different scene on every screen change.
 
-export const SCENES = ["drifters", "bloom", "cascade", "echo", "petals", "giants"] as const;
+export const SCENES = ["drifters", "bloom", "cascade", "petals", "giants"] as const;
 export type SceneName = (typeof SCENES)[number];
 
 type Rng = () => number;
@@ -249,24 +249,6 @@ const SCENE: Record<SceneName, Scene> = {
         const cy = (d.y0 - u * d.v) * e.h - e.scroll * 0.05;
         diamond(g, e, cx, cy, d.r * e.S, Math.sin(e.t / 9000 + d.ph) * 0.2, d.tone, d.shade * envelope(u), { stretch: 1.12 });
       });
-    },
-  },
-
-  // A tunnel of diamonds whose centre wanders, so each layer trails the last.
-  echo: {
-    make: (rng) => ({ a: 7000 + rng() * 5000, b: 9000 + rng() * 6000, p1: rng() * 100, p2: rng() * 100, tone: Math.floor(rng() * 4) }),
-    draw(g, e, s: { a: number; b: number; p1: number; p2: number; tone: number }) {
-      const L = 4;
-      const PERIOD = 40000;
-      for (let i = L - 1; i >= 0; i--) {
-        const life = (e.t / PERIOD + i / L) % 1;
-        const when = e.t - life * PERIOD * 0.5; // older, bigger layers follow where the centre used to be
-        const cx = (0.5 + 0.3 * Math.sin(when / s.a + s.p1)) * e.w + e.px * 30;
-        const cy = (0.38 + 0.24 * Math.sin(when / s.b + s.p2)) * e.h + e.py * 24 - e.scroll * 0.05;
-        const r = e.S * (0.02 + 0.9 * Math.pow(life, 1.7));
-        const shade = Math.pow(Math.sin(life * Math.PI), 1.3) * 0.65;
-        diamond(g, e, cx, cy, r, Math.sin(when / 6000) * 0.22, (s.tone + i) % 4, shade, { fill: 0.02 });
-      }
     },
   },
 
