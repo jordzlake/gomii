@@ -12,16 +12,20 @@ import { STATS } from "@/lib/stats";
 import { rankByInterest, startAi, useAiStatus } from "@/lib/ai/client";
 import type { CoachTip } from "@/lib/coach";
 import { sfx } from "@/lib/sound";
-import { burstFrom } from "@/lib/fx";
+import { burstFrom, reducedMotion } from "@/lib/fx";
+import WispSprite, { type WispMood } from "./WispSprite";
 
-// Gem: a small coach that lives in the corner. It gathers suggestions from the
-// coach rules (/api/coach), re-orders them by what you tend to enjoy using the
-// on-device model, and speaks up now and then. Toggle it on the You page.
+// Wisp: a small glowing coach that lives in the corner. It gathers suggestions
+// from the coach rules (/api/coach), re-orders them by what you tend to enjoy
+// using the on-device model, and speaks up now and then. It cheers when you
+// finish a task, thinks while the AI works, and dozes off if you leave it be.
+// Toggle it on the You page. (Storage keys still say "gem" so settings carry over.)
 
 const MASCOT_KEY = "gomii-mascot";
 const DISMISS_KEY = "gomii-gem-dismissed";
 const SEEN_KEY = "gomii-gem-seen";
-const GEM = "1f916";
+const SLEEP_AFTER = 90_000;
+const TYPE_MS = 22;
 
 const PAGE_TIPS: Record<string, string> = {
   "/create": "Type a task and I'll pick its stats, difficulty and how often it repeats. Change anything you like.",
@@ -63,7 +67,12 @@ export default function Mascot() {
   const [tips, setTips] = useState<CoachTip[]>([]);
   const [bubble, setBubble] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [typed, setTyped] = useState(0);
+  const [cheer, setCheer] = useState(false);
+  const [asleep, setAsleep] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
+  const sprite = useRef<SVGSVGElement>(null);
+  const lastActive = useRef(Date.now());
   const panel = useRef<HTMLDivElement>(null);
   const interests = useRef<string[]>([]);
 
@@ -75,7 +84,7 @@ export default function Mascot() {
     return () => window.removeEventListener("gomii:mascot", sync);
   }, []);
 
-  // Load the model once the page has settled, whether or not Gem is shown:
+  // Load the model once the page has settled, whether or not Wisp is shown:
   // task creation and search use it too.
   useEffect(() => {
     const go = () => startAi();
@@ -127,18 +136,83 @@ export default function Mascot() {
     const say = fresh?.text ?? (pageTip && !pageSeen ? pageTip : null);
     if (!say || Date.now() - lastSpoke < 4 * 60_000) return;
     const t = setTimeout(() => {
+      setAsleep(false);
+      lastActive.current = Date.now();
       setBubble(say);
-      sfx("hover");
+      sfx("chirp");
       sessionStorage.setItem("gomii-gem-spoke", String(Date.now()));
       localStorage.setItem(SEEN_KEY, JSON.stringify([...seen, fresh ? fresh.id : `page:${path}`].slice(-200)));
-      if (btn.current) gsap.fromTo(btn.current, { rotate: -12 }, { rotate: 0, duration: 0.8, ease: "elastic.out(1.4, 0.3)" });
+      if (sprite.current && !reducedMotion())
+        gsap.fromTo(sprite.current, { y: 8, scaleY: 0.85 }, { y: 0, scaleY: 1, duration: 0.7, ease: "elastic.out(1.3, 0.35)", clearProps: "transform" });
     }, 1800);
-    const hide = setTimeout(() => setBubble(null), 1800 + 8000);
+    const hide = setTimeout(() => setBubble(null), 1800 + say.length * TYPE_MS + 7000);
     return () => {
       clearTimeout(t);
       clearTimeout(hide);
     };
   }, [tips, on, open, path]);
+
+  // Type the speech bubble out, so Wisp looks like it's talking.
+  useEffect(() => {
+    setTyped(0);
+    if (!bubble) return;
+    if (reducedMotion()) {
+      setTyped(bubble.length);
+      return;
+    }
+    const id = setInterval(() => {
+      setTyped((n) => {
+        if (n >= bubble.length) {
+          clearInterval(id);
+          return n;
+        }
+        return n + 1;
+      });
+    }, TYPE_MS);
+    return () => clearInterval(id);
+  }, [bubble]);
+
+  // Celebrate finished tasks.
+  useEffect(() => {
+    if (!on) return;
+    let t: ReturnType<typeof setTimeout>;
+    const party = () => {
+      setAsleep(false);
+      lastActive.current = Date.now();
+      setCheer(true);
+      clearTimeout(t);
+      t = setTimeout(() => setCheer(false), 3200);
+      if (btn.current) burstFrom(btn.current, { count: 12, size: 16, speed: 2 });
+      sfx("chirp", 0.35);
+    };
+    window.addEventListener("gomii:cheer", party);
+    return () => {
+      window.removeEventListener("gomii:cheer", party);
+      clearTimeout(t);
+    };
+  }, [on]);
+
+  // Doze off when nobody is around; wake on any activity.
+  useEffect(() => {
+    if (!on) return;
+    const wake = () => {
+      lastActive.current = Date.now();
+      setAsleep((was) => {
+        if (was && sprite.current && !reducedMotion())
+          gsap.fromTo(sprite.current, { y: 6, rotate: -10 }, { y: 0, rotate: 0, duration: 0.8, ease: "elastic.out(1.4, 0.3)", clearProps: "transform" });
+        return false;
+      });
+    };
+    const evs = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
+    evs.forEach((e) => window.addEventListener(e, wake, { passive: true }));
+    const id = setInterval(() => {
+      if (Date.now() - lastActive.current > SLEEP_AFTER) setAsleep(true);
+    }, 5000);
+    return () => {
+      evs.forEach((e) => window.removeEventListener(e, wake));
+      clearInterval(id);
+    };
+  }, [on]);
 
   useEffect(() => {
     if (open && panel.current) {
@@ -152,6 +226,7 @@ export default function Mascot() {
     setOpen((o) => !o);
     sfx(open ? "close" : "open");
     if (!open && btn.current) burstFrom(btn.current, { count: 8, size: 14, speed: 1.6 });
+    if (open) sfx("boop", 0.05);
   }
 
   function dismiss(tip: CoachTip) {
@@ -165,6 +240,16 @@ export default function Mascot() {
 
   const pageTip = PAGE_TIPS[path];
   const count = tips.filter((t) => t.score >= 0.6).length;
+  const talking = !!bubble && typed < bubble.length;
+  const mood: WispMood = cheer
+    ? "happy"
+    : talking
+      ? "talk"
+      : asleep && !open && !bubble
+        ? "sleep"
+        : loading || ai.status === "loading"
+          ? "think"
+          : "idle";
   const status =
     ai.status === "ready"
       ? "On-device AI ready"
@@ -177,18 +262,21 @@ export default function Mascot() {
   return (
     <>
       {bubble && !open && (
-        <button className="gem-bubble anim-pop" onClick={toggle} data-sfx="none">
-          {bubble}
+        <button className="gem-bubble anim-pop" onClick={toggle} data-sfx="none" aria-label={bubble}>
+          <span aria-hidden="true">
+            {bubble.slice(0, typed)}
+            <span style={{ visibility: "hidden" }}>{bubble.slice(typed)}</span>
+          </span>
         </button>
       )}
 
       {open && (
-        <div className="gem-panel" ref={panel} role="dialog" aria-label="Gem, your coach">
+        <div className="gem-panel" ref={panel} role="dialog" aria-label="Wisp, your coach">
           <div className="spread" style={{ marginBottom: 10 }}>
             <div className="row" style={{ gap: 8 }}>
-              <Emoji code={GEM} size={26} animated />
+              <WispSprite mood={mood === "sleep" ? "idle" : mood} size={40} />
               <div>
-                <b>Gem</b>
+                <b>Wisp</b>
                 <div className="faint" style={{ fontSize: 12 }}>{status}</div>
               </div>
             </div>
@@ -240,12 +328,9 @@ export default function Mascot() {
         </div>
       )}
 
-      <button ref={btn} className="gem" onClick={toggle} aria-label={`Gem, your coach${count ? `: ${count} suggestions` : ""}`} aria-expanded={open} data-sfx="none">
-        <Diamond size={62} variant="tint" tint="var(--special)">
-          <Emoji code={GEM} size={30} animated />
-        </Diamond>
-        {count > 0 && !open && <span className="badge gem-badge">{count > 9 ? "9+" : count}</span>}
-        {ai.status === "loading" && <span className="gem-think" aria-hidden="true" />}
+      <button ref={btn} className="gem" onClick={toggle} aria-label={`Wisp, your coach${count ? `: ${count} suggestions` : ""}`} aria-expanded={open} data-sfx="none">
+        <WispSprite ref={sprite} mood={mood} size={72} track={!open} />
+        {count > 0 && !open && mood !== "sleep" && <span className="badge gem-badge">{count > 9 ? "9+" : count}</span>}
       </button>
 
       {flow.ui}

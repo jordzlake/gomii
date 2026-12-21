@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import AiLine from "./AiLine";
 import { useAllocation } from "./useAllocation";
+import { useLockedStats } from "./useLockedStats";
 import { useRouter } from "next/navigation";
 import Diamond from "./Diamond";
 import Emoji from "./Emoji";
@@ -18,13 +19,12 @@ export function TaskForm({ categories }: { categories: string[] }) {
   const [difficulty, setDifficulty] = useState<Difficulty>("medium");
   const [repeat, setRepeat] = useState<Repeat>("daily");
   const [icon, setIcon] = useState<IconName>("sparkles");
-  const [statKeys, setStatKeys] = useState<StatKey[]>(["SKI"]);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  // Gem fills in anything the player hasn't set by hand.
-  type Field = "category" | "difficulty" | "repeat" | "icon" | "stats";
+  // Wisp fills in anything the player hasn't set by hand.
+  type Field = "category" | "difficulty" | "repeat" | "icon";
   const [touched, setTouched] = useState<Set<Field>>(new Set());
   const [auto, setAuto] = useState<Set<Field>>(new Set());
   const touch = (f: Field) => {
@@ -36,13 +36,11 @@ export function TaskForm({ categories }: { categories: string[] }) {
     });
   };
   const { alloc, thinking } = useAllocation(title);
+  const stats = useLockedStats(title.trim().length >= 3 ? alloc : null);
+  const statKeys = stats.value;
 
   function apply(a: NonNullable<typeof alloc>, touched: Set<Field>) {
     const filled = new Set<Field>();
-    if (!touched.has("stats") && a.stats.length) {
-      setStatKeys(a.stats);
-      filled.add("stats");
-    }
     if (!touched.has("difficulty")) {
       setDifficulty(a.difficulty);
       filled.add("difficulty");
@@ -85,6 +83,7 @@ export function TaskForm({ categories }: { categories: string[] }) {
       return;
     }
     setTitle("");
+    stats.reset();
     setTouched(new Set());
     setAuto(new Set());
     setDone(true);
@@ -119,7 +118,7 @@ export function TaskForm({ categories }: { categories: string[] }) {
       <AiLine
         alloc={alloc}
         thinking={thinking}
-        action={touched.size && alloc ? { label: "Let Gem decide", onClick: () => { setTouched(new Set()); apply(alloc, new Set()); } } : undefined}
+        action={touched.size && alloc ? { label: "Let Wisp decide", onClick: () => { setTouched(new Set()); apply(alloc, new Set()); } } : undefined}
       />
 
       <div className="field">
@@ -142,11 +141,17 @@ export function TaskForm({ categories }: { categories: string[] }) {
       </div>
 
       <div className="field">
-        <span className={`label ${auto.has("stats") ? "auto-dot" : ""}`}>Stats it raises</span>
-        <StatPicker value={statKeys} onChange={(v) => { touch("stats"); setStatKeys(v); }} points={d.points} />
+        <span className="label">Stats it raises</span>
+        <StatPicker
+          value={statKeys}
+          onChange={stats.onChange}
+          locked={stats.locked}
+          max={stats.max}
+          waiting={title.trim().length < 3 || (thinking && !alloc)}
+          points={d.points}
+        />
         <span className="faint" style={{ fontSize: 13 }}>
-          Each stat you pick gains {d.points} {d.points === 1 ? "point" : "points"} every time.{" "}
-          {statKeys.length > 0 && `That is ${STATS.filter((s) => statKeys.includes(s.key)).map((s) => s.key).join(", ")}.`}
+          Each stat gains {d.points} {d.points === 1 ? "point" : "points"} every time you finish it.
         </span>
       </div>
 
@@ -155,9 +160,9 @@ export function TaskForm({ categories }: { categories: string[] }) {
         <IconPicker value={icon} onChange={(v) => { touch("icon"); setIcon(v); }} />
       </div>
 
-      {auto.size > 0 && <p className="faint" style={{ fontSize: 12.5, margin: "-6px 0 12px" }}>✦ marks what Gem filled in. Change anything; Gem won&apos;t touch it again.</p>}
+      {auto.size > 0 && <p className="faint" style={{ fontSize: 12.5, margin: "-6px 0 12px" }}>✦ marks what Wisp filled in. Wisp's stats are fixed; everything else is yours to change.</p>}
 
-      <button className="btn btn--block btn--easy" disabled={busy}>
+      <button className="btn btn--block btn--easy" disabled={busy || statKeys.length === 0}>
         {busy ? "Saving" : "Add task"}
       </button>
     </form>

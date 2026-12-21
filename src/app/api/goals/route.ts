@@ -1,3 +1,4 @@
+import { MAX_STATS } from "@/lib/ai/allocate";
 import { NextResponse } from "next/server";
 import { Db, ObjectId } from "mongodb";
 import { getDb } from "@/lib/db";
@@ -46,6 +47,7 @@ export async function POST(req: Request) {
 
   if (title.length < 2) return NextResponse.json({ error: "Give the goal a name." }, { status: 400 });
   if (statKeys.length === 0) return NextResponse.json({ error: "Pick at least one stat." }, { status: 400 });
+  if (new Set(statKeys).size > MAX_STATS) return NextResponse.json({ error: `A goal can pay into up to ${MAX_STATS} stats.` }, { status: 400 });
 
   const db = await getDb();
   await db.collection("goals").insertOne({

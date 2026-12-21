@@ -5,7 +5,7 @@ import { aiEnabled, setAiEnabled, useAiStatus } from "@/lib/ai/client";
 import { mascotEnabled, setMascotEnabled } from "./Mascot";
 import { sfx } from "@/lib/sound";
 
-/** Switches for Gem and the on-device model, on the You page. */
+/** Switches for Wisp and the on-device model, on the You page. */
 export default function AiSettings() {
   const ai = useAiStatus();
   const [gem, setGem] = useState(true);
@@ -24,21 +24,21 @@ export default function AiSettings() {
           ? "Starting up on this device…"
           : `Loading${ai.progress.pct ? ` · ${ai.progress.pct}%` : "…"} (about 37 MB, once; works offline after)`
         : ai.status === "off"
-          ? "Off. Gem uses the built-in rules instead, which still work offline."
+          ? "Off. Wisp uses the built-in rules instead, which still work offline."
           : "Using the built-in rules. The model loads when the device is idle.";
 
   return (
     <>
       <div className="track-row panel panel--flat" style={{ marginTop: 10 }}>
         <div>
-          <b>Gem, your coach</b>
+          <b>Wisp, your coach</b>
           <div className="muted" style={{ fontSize: 14 }}>Suggests what to do next and fills in stats for new tasks.</div>
         </div>
         <button
           className={`switch ${gem ? "switch--on" : ""}`}
           role="switch"
           aria-checked={gem}
-          aria-label="Gem, your coach"
+          aria-label="Wisp, your coach"
           data-sfx="none"
           onClick={() => {
             const next = !gem;

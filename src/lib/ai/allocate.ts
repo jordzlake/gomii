@@ -5,6 +5,24 @@
 import type { Task, Repeat } from "@/lib/taskMeta";
 import { DIFFICULTY, Difficulty, STAT_KEYS, StatKey } from "@/lib/stats";
 import type { IconName } from "@/data/emoji";
+import { PRESET_TASKS } from "@/lib/tasks";
+
+/** Wisp picks at most this many stats; the player can add more, up to MAX_STATS. */
+export const AI_STATS = 2;
+export const MAX_STATS = 4;
+
+// Some stats appear on far more preset tasks than others (Skill is on ~200,
+// Strength on ~55). Without correcting for that, "tasks like this one" would
+// keep voting for the common stats and Aura or Success would rarely win.
+let fairness: Record<StatKey, number> | null = null;
+function fair(): Record<StatKey, number> {
+  if (fairness) return fairness;
+  const count = Object.fromEntries(STAT_KEYS.map((k) => [k, 0])) as Record<StatKey, number>;
+  for (const t of PRESET_TASKS) for (const k of STAT_KEYS) if ((t.stats[k] ?? 0) > 0) count[k]++;
+  const mean = STAT_KEYS.reduce((a, k) => a + count[k], 0) / STAT_KEYS.length;
+  fairness = Object.fromEntries(STAT_KEYS.map((k) => [k, Math.pow(mean / Math.max(1, count[k]), 0.75)])) as Record<StatKey, number>;
+  return fairness;
+}
 
 export type Neighbour = { task: Task; sim: number };
 
@@ -76,26 +94,28 @@ export function aggregate(
   source: Allocation["source"]
 ): Allocation | null {
   const weights: Record<StatKey, number> = Object.fromEntries(STAT_KEYS.map((k) => [k, 0])) as Record<StatKey, number>;
+  const f = fair();
   // Close neighbours count far more than distant ones.
   const top = neighbours.slice(0, 7);
   const sims = top.map((n) => Math.pow(Math.max(0, n.sim), 2));
   top.forEach((n, i) => {
     const total = STAT_KEYS.reduce((s, k) => s + (n.task.stats[k] ?? 0), 0) || 1;
-    for (const k of STAT_KEYS) weights[k] += (sims[i] * (n.task.stats[k] ?? 0)) / total;
+    for (const k of STAT_KEYS) weights[k] += (sims[i] * f[k] * (n.task.stats[k] ?? 0)) / total;
   });
   const simSum = sims.reduce((a, b) => a + b, 0);
   const hintSum = STAT_KEYS.reduce((s, k) => s + (hints.stats[k] ?? 0), 0);
   if (hintSum > 0) {
-    // The lexicon matters most when neighbours are weak.
-    const hw = Math.max(0.25, 0.9 - simSum);
+    // Words like "posture" or "deadline" always get a real say (about a third),
+    // and take over when no similar task is close.
+    const hw = Math.max(0.3, 0.5 * simSum, 0.9 - simSum);
     for (const k of STAT_KEYS) weights[k] += (hw * (hints.stats[k] ?? 0)) / hintSum;
   }
 
   const max = Math.max(...STAT_KEYS.map((k) => weights[k]));
   if (max <= 0) return null;
-  const stats = STAT_KEYS.filter((k) => weights[k] >= max * 0.42)
+  const stats = STAT_KEYS.filter((k) => weights[k] >= max * 0.5)
     .sort((a, b) => weights[b] - weights[a])
-    .slice(0, 3);
+    .slice(0, AI_STATS);
   const rel = Object.fromEntries(STAT_KEYS.filter((k) => weights[k] > 0).map((k) => [k, +(weights[k] / max).toFixed(2)]));
 
   // Difficulty: what similar tasks pay per stat, nudged by the numbers in the text.

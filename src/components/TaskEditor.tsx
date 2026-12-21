@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Icon from "./Icons";
 import AiLine from "./AiLine";
+import { useLockedStats } from "./useLockedStats";
 import { useAllocation } from "./useAllocation";
 import { DifficultyPicker, IconPicker, RepeatPicker, StatPicker } from "./Pickers";
 import { DIFFICULTY, Difficulty, STATS, StatKey } from "@/lib/stats";
@@ -25,13 +26,16 @@ export default function TaskEditor({
   const [difficulty, setDifficulty] = useState<Difficulty>(task.difficulty);
   const [repeat, setRepeat] = useState<Repeat>(task.repeat);
   const [icon, setIcon] = useState<IconName>(task.icon);
-  const [statKeys, setStatKeys] = useState<StatKey[]>(
-    STATS.filter((s) => (task.stats[s.key] ?? 0) > 0).map((s) => s.key)
-  );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Only suggest once the title changes; an existing task keeps its settings unless asked.
-  const { alloc, thinking } = useAllocation(title === task.title ? "" : title);
+  // Wisp's stats follow the task's name; the player's extra picks carry over.
+  const { alloc, thinking } = useAllocation(title);
+  const stats = useLockedStats(
+    alloc,
+    STATS.filter((s) => (task.stats[s.key] ?? 0) > 0).map((s) => s.key)
+  );
+  const statKeys = stats.value;
+  const renamed = title !== task.title;
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -66,14 +70,13 @@ export default function TaskEditor({
           <input id="e-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} required />
         </div>
         <AiLine
-          alloc={alloc}
-          thinking={thinking}
+          alloc={renamed ? alloc : null}
+          thinking={renamed && thinking}
           action={
-            alloc
+            renamed && alloc
               ? {
                   label: "Apply",
                   onClick: () => {
-                    setStatKeys(alloc.stats);
                     setDifficulty(alloc.difficulty);
                     setRepeat(alloc.repeat);
                     setIcon(alloc.icon);
@@ -106,7 +109,14 @@ export default function TaskEditor({
 
         <div className="field">
           <span className="label">Stats it raises</span>
-          <StatPicker value={statKeys} onChange={setStatKeys} points={DIFFICULTY[difficulty].points} />
+          <StatPicker
+            value={statKeys}
+            onChange={stats.onChange}
+            locked={stats.locked}
+            max={stats.max}
+            waiting={!alloc && thinking}
+            points={DIFFICULTY[difficulty].points}
+          />
           <span className="faint" style={{ fontSize: 13 }}>Changes apply from the next time you finish it.</span>
         </div>
 
@@ -115,7 +125,7 @@ export default function TaskEditor({
           <IconPicker value={icon} onChange={setIcon} />
         </div>
 
-        <button className="btn btn--block" disabled={busy}>
+        <button className="btn btn--block" disabled={busy || statKeys.length === 0}>
           {busy ? "Saving" : "Save changes"}
         </button>
       </form>

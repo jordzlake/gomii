@@ -8,7 +8,7 @@ import { dayKey } from "./draw";
 import { LADDERS } from "@/data/ladders";
 import { discoveryTask, todaysDiscoveries } from "./discover";
 
-// Gem's brain, the rules half. Looks at what the player has done and offers
+// Wisp's brain, the rules half. Looks at what the player has done and offers
 // what comes next: the next rung of something they've started, a quick task for
 // a stat that hasn't moved, the next step of a goal, routines at risk, new
 // unlocks, and today's culture picks. The on-device model then re-orders these

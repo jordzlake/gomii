@@ -119,6 +119,44 @@ const LEXICON: Record<string, { stats: Partial<Record<StatKey, number>>; icon?: 
   fix: { stats: { SKI: 2 }, icon: "tools" },
 };
 
+// More words for the stats that are easy to miss. Only fills gaps, never overrides.
+const MORE: typeof LEXICON = {
+  confident: { stats: { AUR: 2, CHA: 1 } },
+  confidence: { stats: { AUR: 2, CHA: 1 } },
+  style: { stats: { AUR: 2 }, icon: "cool" },
+  dress: { stats: { AUR: 2 }, icon: "cool" },
+  wardrobe: { stats: { AUR: 2 }, icon: "socks" },
+  iron: { stats: { AUR: 1, SKI: 1 } },
+  shave: { stats: { AUR: 2 }, icon: "scissors" },
+  haircut: { stats: { AUR: 2 }, icon: "scissors" },
+  nail: { stats: { AUR: 1 } },
+  fragrance: { stats: { AUR: 1 } },
+  appearance: { stats: { AUR: 2 } },
+  presence: { stats: { AUR: 2, CHA: 1 } },
+  smile: { stats: { AUR: 1, CHA: 1 } },
+  teeth: { stats: { AUR: 1, VIT: 1 } },
+  goal: { stats: { SUC: 2 }, icon: "target" },
+  deadline: { stats: { SUC: 2 }, icon: "target" },
+  milestone: { stats: { SUC: 2 }, icon: "trophy" },
+  achieve: { stats: { SUC: 2 }, icon: "trophy" },
+  finish: { stats: { SUC: 1 } },
+  project: { stats: { SUC: 1, SKI: 1 } },
+  habit: { stats: { SUC: 1, VIT: 1 } },
+  discipline: { stats: { SUC: 2 } },
+  promotion: { stats: { SUC: 2, FIN: 1 }, icon: "briefcase" },
+  schedule: { stats: { SUC: 1 }, icon: "checklist" },
+  organise: { stats: { SUC: 1 }, icon: "checklist" },
+  early: { stats: { SUC: 1, VIT: 1 } },
+  wake: { stats: { SUC: 1, VIT: 1 } },
+  procrastinate: { stats: { SUC: 2 } },
+  // stemmed forms ("achieved" → "achiev", "smiling" → "smil", "styles" → "styl")
+  achiev: { stats: { SUC: 2 }, icon: "trophy" },
+  smil: { stats: { AUR: 1, CHA: 1 } },
+  styl: { stats: { AUR: 2 }, icon: "cool" },
+};
+for (const [w, v] of Object.entries(MORE)) if (!LEXICON[w]) LEXICON[w] = v;
+
+
 function stem(w: string) {
   if (w.length > 5 && w.endsWith("ing")) return w.slice(0, -3);
   if (w.length > 4 && w.endsWith("ed")) return w.slice(0, -2);

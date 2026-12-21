@@ -1,3 +1,4 @@
+import { MAX_STATS } from "@/lib/ai/allocate";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/db";
@@ -26,6 +27,7 @@ export async function POST(req: Request) {
 
   const chosen = picked.filter((k): k is StatKey => (STAT_KEYS as string[]).includes(k));
   if (chosen.length === 0) return NextResponse.json({ error: "Pick at least one stat to raise." }, { status: 400 });
+  if (new Set(chosen).size > MAX_STATS) return NextResponse.json({ error: `A task can raise up to ${MAX_STATS} stats.` }, { status: 400 });
 
   // Difficulty sets the size of the reward: every chosen stat gets the same points.
   const stats: StatBlock = emptyStats();
@@ -71,6 +73,7 @@ export async function PATCH(req: Request) {
 
   const chosen = picked.filter((k): k is StatKey => (STAT_KEYS as string[]).includes(k));
   if (chosen.length === 0) return NextResponse.json({ error: "Pick at least one stat to raise." }, { status: 400 });
+  if (new Set(chosen).size > MAX_STATS) return NextResponse.json({ error: `A task can raise up to ${MAX_STATS} stats.` }, { status: 400 });
 
   const stats: StatBlock = emptyStats();
   for (const k of chosen) stats[k] = DIFFICULTY[difficulty].points;

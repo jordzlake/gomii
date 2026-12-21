@@ -7,10 +7,11 @@ import Emoji from "./Emoji";
 import Icon from "./Icons";
 import Meter from "./Meter";
 import { burstFrom } from "@/lib/fx";
-import { allocate } from "@/lib/ai/client";
 import { suggestSteps } from "@/lib/ai/goals";
 import { sfx } from "@/lib/sound";
 import { IconPicker, StatPicker } from "./Pickers";
+import { useAllocation } from "./useAllocation";
+import { useLockedStats } from "./useLockedStats";
 import Portal from "./Portal";
 import RewardOverlay, { Reward } from "./RewardOverlay";
 import { GOAL_POINTS_PER_STAT, STATS, StatKey } from "@/lib/stats";
@@ -115,31 +116,19 @@ export default function GoalBoard({ goals: initial }: { goals: ClientGoal[] }) {
   const [title, setTitle] = useState("");
   const [detail, setDetail] = useState("");
   const [icon, setIcon] = useState<IconName>("mountain");
-  const [statKeys, setStatKeys] = useState<StatKey[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const [ideas, setIdeas] = useState<Record<string, string[]>>({});
-  const [statsTouched, setStatsTouched] = useState(false);
-  const [autoStats, setAutoStats] = useState(false);
+  const [iconTouched, setIconTouched] = useState(false);
 
-  // Gem tags the new goal's stats from its name, until the player picks their own.
+  // Wisp tags the new goal's stats from its name (fixed), and its icon until the player picks one.
+  const { alloc, thinking } = useAllocation(title.trim().length >= 3 ? title : "");
+  const goalStats = useLockedStats(title.trim().length >= 3 ? alloc : null);
+  const statKeys = goalStats.value;
   useEffect(() => {
-    if (statsTouched || title.trim().length < 3) return;
-    let live = true;
-    const id = setTimeout(async () => {
-      const a = await allocate(title).catch(() => null);
-      if (live && a && a.stats.length) {
-        setStatKeys(a.stats.slice(0, 2));
-        setIcon(a.icon);
-        setAutoStats(true);
-      }
-    }, 400);
-    return () => {
-      live = false;
-      clearTimeout(id);
-    };
-  }, [title, statsTouched]);
+    if (!iconTouched && alloc) setIcon(alloc.icon);
+  }, [alloc, iconTouched]);
 
   async function ideasFor(goal: ClientGoal) {
     const list = await suggestSteps(goal.title, goal.steps.map((s) => s.title));
@@ -177,9 +166,8 @@ export default function GoalBoard({ goals: initial }: { goals: ClientGoal[] }) {
     setTitle("");
     setDetail("");
     setStepsText("");
-    setStatKeys([]);
-    setStatsTouched(false);
-    setAutoStats(false);
+    goalStats.reset();
+    setIconTouched(false);
     setOpen(false);
     router.refresh();
   }
@@ -385,20 +373,20 @@ export default function GoalBoard({ goals: initial }: { goals: ClientGoal[] }) {
           </div>
 
           <div className="field">
-            <span className={`label ${autoStats && !statsTouched ? "auto-dot" : ""}`}>Stats it pays into</span>
+            <span className="label">Stats it pays into</span>
             <StatPicker
               value={statKeys}
-              onChange={(v) => {
-                setStatsTouched(true);
-                setStatKeys(v);
-              }}
+              onChange={goalStats.onChange}
+              locked={goalStats.locked}
+              max={goalStats.max}
+              waiting={title.trim().length < 3 || (thinking && !alloc)}
               points={GOAL_POINTS_PER_STAT}
             />
           </div>
 
           <div className="field">
             <span className="label">Icon</span>
-            <IconPicker value={icon} onChange={setIcon} />
+            <IconPicker value={icon} onChange={(v) => { setIconTouched(true); setIcon(v); }} />
           </div>
 
           <button className="btn btn--block btn--special">Save goal</button>

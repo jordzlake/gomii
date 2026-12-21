@@ -4,7 +4,7 @@ import { STATS, DIFFICULTY } from "@/lib/stats";
 import { REPEAT_LABEL } from "@/lib/taskMeta";
 import type { Allocation } from "@/lib/ai/client";
 
-/** "Gem picked: Skill, Culture · Normal · Daily, like “Learn three chords…”" */
+/** "Wisp picked: Skill, Culture · Normal · Daily, like “Learn three chords…”" */
 export default function AiLine({
   alloc,
   thinking,
@@ -18,7 +18,7 @@ export default function AiLine({
   if (!alloc) {
     return (
       <div className="ai-line" aria-live="polite">
-        <span className="ai-tag">Gem</span> Reading your task…
+        <span className="ai-tag">Wisp</span> Reading your task…
       </div>
     );
   }
@@ -26,7 +26,7 @@ export default function AiLine({
   const unsure = alloc.confidence < 0.35;
   return (
     <div className="ai-line" aria-live="polite">
-      <span className="ai-tag">{alloc.source === "model" ? "Gem · on-device AI" : "Gem"}</span>
+      <span className="ai-tag">{alloc.source === "model" ? "Wisp · on-device AI" : "Wisp"}</span>
       <span>
         {unsure ? "My best guess: " : ""}
         <b>{names}</b> · {DIFFICULTY[alloc.difficulty].label} · {REPEAT_LABEL[alloc.repeat]}
