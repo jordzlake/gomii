@@ -5,7 +5,7 @@
 // scene is laid out at random each time it appears, then drifts, breathes or
 // grows slowly. The app moves to a different scene on every screen change.
 
-export const SCENES = ["drifters", "bloom", "cascade", "echo", "giants"] as const;
+export const SCENES = ["drifters", "bloom", "cascade", "giants"] as const;
 export type SceneName = (typeof SCENES)[number];
 
 type Rng = () => number;
@@ -69,10 +69,10 @@ function diamond(
 }
 
 /**
- * No pile-ups, in any scene. Two diamonds may overlap freely; a diamond that
- * would land on a spot already covered by two others fades in proportion to
- * how deep it sits in them, and comes back as they move apart. Diamonds nested
- * wholly inside a bigger one don't count (nothing crosses).
+ * No crossing diamonds, in any scene. The most prominent diamonds are kept as
+ * they are; any other diamond whose outline would cross one of them fades in
+ * proportion to how deep the overlap is, and comes back as they separate.
+ * A diamond sitting wholly inside a bigger one is fine (nothing crosses).
  */
 function resolve(g: CanvasRenderingContext2D, e: Env, items: Pending[]) {
   const reach = (p: Pending) => p.r * Math.max(1, p.opts.stretch ?? 1); // tip-to-centre distance
@@ -80,7 +80,7 @@ function resolve(g: CanvasRenderingContext2D, e: Env, items: Pending[]) {
   const order = [...items].sort((x, y) => reach(y) * y.shade - reach(x) * x.shade);
   for (const p of order) {
     const R = reach(p);
-    const depths: number[] = [];
+    let visible = 1;
     for (const k of kept) {
       const d = Math.hypot(p.cx - k.p.cx, p.cy - k.p.cy);
       const big = Math.max(R, k.R);
@@ -88,17 +88,19 @@ function resolve(g: CanvasRenderingContext2D, e: Env, items: Pending[]) {
       if (d + small <= big * 0.7) continue; // nested
       const overlap = R + k.R - d;
       if (overlap <= 0) continue;
-      depths.push(Math.min(1, overlap / ((R + k.R) * 0.3)) * Math.min(1, k.a * 1.5));
+      const depth = Math.min(1, overlap / ((R + k.R) * 0.3));
+      visible = Math.min(visible, 1 - depth * Math.min(1, k.a * 1.5));
     }
-    // One overlap is fine; it's the second one at the same spot that fades.
-    depths.sort((x, y) => y - x);
-    const visible = depths.length >= 2 ? 1 - depths[1] : 1;
     if (visible <= 0.02) continue;
     const a = p.shade * visible;
     kept.push({ p, R, a: Math.min(1, a) });
     paint(g, e, p.cx, p.cy, p.r, p.rot, p.tone, a, p.opts);
   }
 }
+
+/** Only one diamond per scene is big; everything else stays small. */
+const BIG = (rng: Rng) => 0.2 + rng() * 0.09;
+const SMALL = (rng: Rng) => 0.05 + rng() * 0.07;
 
 /** One diamond: a very light fill, a thin outline and a fainter inset outline. */
 function paint(
@@ -211,7 +213,7 @@ const SCENE: Record<SceneName, Scene> = {
           const rng = cycleRng(s.seed, i, cycle);
           for (let tries = 0; tries < 200; tries++) {
             const shrink = 1 - Math.min(0.5, tries / 260);
-            const r = (0.09 + Math.pow(rng(), 1.4) * 0.22) * shrink;
+            const r = (i === 0 ? BIG(rng) : SMALL(rng)) * shrink;
             const x = rng() * 1.1 - 0.05;
             const y = rng() * 1.1 - 0.05;
             const clear = s.items.every(
@@ -254,7 +256,7 @@ const SCENE: Record<SceneName, Scene> = {
           const born = src.off + i * src.period;
           const age = (e.age - born) / LIFE;
           if (age < 0 || age > 1) continue;
-          const size = 0.15 + hash(k, i, s.seed) * 0.33;
+          const size = k === 0 ? 0.2 + hash(k, i, s.seed) * 0.12 : 0.06 + hash(k, i, s.seed) * 0.07;
           const tone = Math.floor(hash(i, k, s.seed) * 4);
           const tilt = (hash(k + 9, 0, s.seed) - 0.5) * 0.3; // same tilt per seed keeps the rings parallel
           const cx = src.x * e.w + e.px * 16;
@@ -295,7 +297,7 @@ const SCENE: Record<SceneName, Scene> = {
           Object.assign(d, {
             x: rng(),
             y0: 0.35 + rng() * 0.75,
-            r: 0.05 + Math.pow(rng(), 1.8) * 0.18,
+            r: i === 0 ? BIG(rng) * 0.85 : SMALL(rng),
             v: 0.25 + rng() * 0.35, // share of the screen climbed over one life
             tone: Math.floor(rng() * 4),
             shade: 0.5 + rng() * 0.6,
@@ -305,24 +307,6 @@ const SCENE: Record<SceneName, Scene> = {
         const cy = (d.y0 - u * d.v) * e.h - e.scroll * 0.05;
         diamond(g, e, cx, cy, d.r * e.S, Math.sin(e.t / 9000 + d.ph) * 0.2, d.tone, d.shade * envelope(u), { stretch: 1.12 });
       });
-    },
-  },
-
-  // A tunnel of diamonds whose centre wanders, so each layer trails the last.
-  echo: {
-    make: (rng) => ({ a: 7000 + rng() * 5000, b: 9000 + rng() * 6000, p1: rng() * 100, p2: rng() * 100, tone: Math.floor(rng() * 4) }),
-    draw(g, e, s: { a: number; b: number; p1: number; p2: number; tone: number }) {
-      const L = 4;
-      const PERIOD = 40000;
-      for (let i = L - 1; i >= 0; i--) {
-        const life = (e.t / PERIOD + i / L) % 1;
-        const when = e.t - life * PERIOD * 0.15; // older, bigger layers follow where the centre used to be
-        const cx = (0.5 + 0.12 * Math.sin(when / s.a + s.p1)) * e.w + e.px * 12;
-        const cy = (0.4 + 0.1 * Math.sin(when / s.b + s.p2)) * e.h + e.py * 10 - e.scroll * 0.03;
-        const r = e.S * (0.02 + 0.9 * Math.pow(life, 1.7));
-        const shade = Math.pow(Math.sin(life * Math.PI), 1.3) * 0.65;
-        diamond(g, e, cx, cy, r, Math.sin(when / 6000) * 0.22, (s.tone + i) % 4, shade, { fill: 0.02 });
-      }
     },
   },
 
@@ -374,7 +358,7 @@ const SCENE: Record<SceneName, Scene> = {
           Object.assign(d, {
             x: d.side ? 0.75 + rng() * 0.35 : -0.1 + rng() * 0.35,
             y: rng() * 1.1 - 0.05,
-            r: 0.22 + rng() * 0.22,
+            r: i === 0 ? BIG(rng) : SMALL(rng) * 1.3,
             tone: Math.floor(rng() * 4),
             shade: 0.6 + rng() * 0.5,
           });
@@ -392,7 +376,7 @@ const SCENE: Record<SceneName, Scene> = {
         if (cycle !== m.cycle) {
           m.cycle = cycle;
           const rng = cycleRng(s.seed, i + 10, cycle);
-          Object.assign(m, { orbit: 1.45 + rng() * 0.5, r: 0.025 + rng() * 0.06, tone: Math.floor(rng() * 4), shade: 0.6 + rng() * 0.6 });
+          Object.assign(m, { orbit: 1.45 + rng() * 0.5, r: 0.025 + rng() * 0.04, tone: Math.floor(rng() * 4), shade: 0.6 + rng() * 0.6 });
         }
         const host = at[m.host];
         const a = m.ph + e.t * m.sp;
