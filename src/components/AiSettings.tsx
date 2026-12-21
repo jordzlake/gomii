@@ -89,7 +89,7 @@ export default function AiSettings() {
           <div className="muted" style={{ fontSize: 14 }}>
             {!canHear
               ? "This browser can't listen. You can still type to Miimii."
-              : "Say it, then a task, without tapping. Listens while gomii is open on screen. Your browser turns speech into text, and may use its own online service to do it."}
+              : "Say it, then a task, without tapping. Listens while gomii is open on screen; some phones close the microphone after a while, then you tap Miimii instead. Your browser turns speech into text, and may use its own online service to do it."}
           </div>
         </div>
         <button

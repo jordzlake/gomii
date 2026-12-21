@@ -9,12 +9,12 @@ import WispSprite, { type WispMood } from "./WispSprite";
 import { allocate, startAi, type Allocation } from "@/lib/ai/client";
 import { familiar } from "@/lib/ai/lexical";
 import { matchTasks, readRepeat, readYesNo, understand, type Change, type Match } from "@/lib/voice";
-import { listenOnce, setWakeEnabled, speechSupported, wakeEnabled, type Listening } from "@/lib/speech";
+import { holdWake, listenOnce, setWakeEnabled, speechSupported, wakeEnabled, type Listening } from "@/lib/speech";
 import { hush, speak } from "@/lib/speak";
 import { changeTask, removeTask } from "@/lib/taskActions";
 import { DIFFICULTY, type Difficulty } from "@/lib/stats";
 import type { ClientTask, Repeat } from "@/lib/taskMeta";
-import { burst, burstFrom, centreOf, reducedMotion, shockwave } from "@/lib/fx";
+import { burst, centreOf, reducedMotion, shockwave } from "@/lib/fx";
 import { sfx } from "@/lib/sound";
 
 // Talking to Miimii. Just Miimii in the middle and the words you're saying.
@@ -53,10 +53,14 @@ export default function VoiceScreen({
   const [options, setOptions] = useState<Option[]>([]);
   const [mood, setMood] = useState<WispMood>("listen");
   const [on, setOn] = useState(false);
+  /** The microphone takes a moment to open. */
+  const [ready, setReady] = useState(false);
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState("");
   const stage = useRef<Stage>({ k: "ready" });
   const misses = useRef(0);
+  /** Something was heard since the microphone opened. */
+  const got = useRef(false);
   const ear = useRef<Listening | null>(null);
   const alive = useRef(true);
   const turn = useRef(0);
@@ -115,15 +119,23 @@ export default function VoiceScreen({
     // While asking "how often?", the task stays on screen.
     if (stage.current.k !== "repeat") setWords("");
     setOn(true);
-    setMood("listen");
+    setReady(false);
+    got.current = false;
+    setMood("idle");
     ear.current = listenOnce({
       patience: 14_000,
       pause: kind === "task" ? 2_800 : 1_800,
+      onOpen: () => {
+        if (mine !== turn.current) return;
+        setReady(true);
+        setMood("listen");
+      },
       onInterim: (t) => {
         if (mine !== turn.current) return;
+        got.current = true;
+        setMood("listen");
         if (stage.current.k === "repeat") setLine(`“${t}”`);
         else setWords(t);
-        if (body.current) burstFrom(body.current, { count: 2, size: 18, speed: 3, spread: 90, life: 40 });
       },
       onHeard: (alts) => {
         setOn(false);
@@ -146,10 +158,9 @@ export default function VoiceScreen({
   function quiet() {
     const s = stage.current;
     if (s.k === "repeat") return unsure(s.draft);
-    misses.current++;
-    if (misses.current > 1) return say(any("I'll be right here when you need me.", "Tap me when you're ready."), { act: "wave", then: "close" });
+    // Never reopens the microphone by itself: one tap starts it again.
     stage.current = { k: "ready" };
-    say(any("I'm listening. What would you like to do?", "Take your time. What's the task?"), { act: "peek", then: "listen" });
+    say(any("Tap me when you're ready.", "I'm here. Tap me to talk."), { act: "wave", then: "stay" });
   }
 
   // ------------------------------------------------------------- Understanding
@@ -424,6 +435,8 @@ export default function VoiceScreen({
 
   useEffect(() => {
     alive.current = true;
+    const wake = holdWake();
+    let first: ReturnType<typeof setTimeout> | undefined;
     startAi();
     load();
     if (root.current && !reducedMotion()) {
@@ -433,8 +446,13 @@ export default function VoiceScreen({
     if (start.mode === "say" && start.text) {
       setWords(start.text);
       hear.current([start.text]);
-    } else listen();
+    } else {
+      setMood("wave");
+      first = setTimeout(() => listen(), 500); // arrive, then open the microphone, once
+    }
     return () => {
+      clearTimeout(first);
+      wake.release();
       alive.current = false;
       turn.current++;
       ear.current?.cancel();
@@ -457,11 +475,11 @@ export default function VoiceScreen({
 
   /** Tapping Miimii: done talking, or start again. */
   function tap() {
-    if (body.current) burstFrom(body.current, { count: 14, size: 18, speed: 4, spread: 70 });
     if (on) {
-      if (words) ear.current?.finish();
+      if (got.current) ear.current?.finish();
       return;
     }
+    if (stage.current.k === "ready") setLine("");
     listen(stage.current.k === "ready" ? "task" : "answer");
   }
 
@@ -488,7 +506,7 @@ export default function VoiceScreen({
             <WispSprite mood={mood} size={210} />
           </button>
           <p className="vs-words">{words || (on ? "\u00a0" : "")}</p>
-          <p className="vs-line" aria-live="polite">{on && !words ? line || "I'm listening" : line}</p>
+          <p className="vs-line" aria-live="polite">{line || (on ? (ready ? "I'm listening" : "One moment…") : "")}</p>
           <div className="vs-opts">
             {options.map((o, i) => (
               <button

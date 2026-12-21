@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import gsap from "gsap";
-import { burst, coloursOf, mote, reducedMotion, wisp } from "@/lib/fx";
+import { coloursOf, mote, reducedMotion, wisp } from "@/lib/fx";
 import { sfx, unlockAudio, type SoundName } from "@/lib/sound";
 
 const PRESS =
@@ -14,7 +14,7 @@ const HOVER = ".card, .trow, .shelf-book, .avatar-opt, .goal";
 
 /**
  * One set of listeners for the whole app: every press squashes and springs back,
- * makes a sound and puffs a few wisps; cards lean toward the pointer.
+ * and makes a sound; cards lean toward the pointer.
  */
 export default function Motion() {
   useEffect(() => {
@@ -22,7 +22,6 @@ export default function Motion() {
     let pressed: HTMLElement | null = null;
     let tilted: HTMLElement | null = null;
     let hovered: Element | null = null;
-    let moves = 0;
 
     const onDown = (e: PointerEvent) => {
       unlockAudio();
@@ -39,11 +38,6 @@ export default function Motion() {
       if (!el || still || (el as HTMLButtonElement).disabled) return;
       pressed = el;
       gsap.to(el, { scale: el.matches(".card") ? 0.95 : 0.92, duration: 0.08, ease: "power2.out", overwrite: "auto" });
-      const hot = el.closest(".reward") ? true : undefined;
-      const colors = coloursOf(el);
-      if (el.matches(".btn, .dbtn, .switch, .voice-mic")) burst(e.clientX, e.clientY, { count: 14, size: 16, speed: 2.5, life: 44, colors, hot });
-      else if (el.matches(".card, .goal")) burst(e.clientX, e.clientY, { count: 12, size: 18, speed: 2.2, life: 48, colors });
-      else burst(e.clientX, e.clientY, { count: 7, size: 13, speed: 1.7, life: 36, colors });
     };
 
     const release = () => {
@@ -76,7 +70,6 @@ export default function Motion() {
       const dx = (e.clientX - r.left) / r.width - 0.5;
       const dy = (e.clientY - r.top) / r.height - 0.5;
       gsap.to(card, { rotateX: -dy * 14, rotateY: dx * 16, y: -8, transformPerspective: 700, duration: 0.45, ease: "power3.out", overwrite: "auto" });
-      if (++moves % 7 === 0) wisp(e.clientX, e.clientY, { size: 10, life: 40 });
     };
 
     // A spark or two under the words as you type.

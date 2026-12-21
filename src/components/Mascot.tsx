@@ -11,7 +11,7 @@ import { sfx } from "@/lib/sound";
 import { burstFrom, centreOf, reducedMotion, shockwave } from "@/lib/fx";
 import WispSprite, { type WispMood } from "./WispSprite";
 import { quip } from "@/lib/quips";
-import { onWake, speechSupported, wakeEnabled } from "@/lib/speech";
+import { earState, onWake, type EarState } from "@/lib/speech";
 import { wakeVoice } from "@/lib/speak";
 
 // Loaded the first time it's needed, so it costs nothing until then.
@@ -29,6 +29,13 @@ const SLEEP_AFTER = 90_000;
 
 /** Little tricks for quiet moments, and how long each takes. */
 const TRICKS: [WispMood, number][] = [["wave", 2200], ["spin", 1900], ["peek", 2600], ["dance", 3300], ["sing", 3400], ["stretch", 2400], ["yawn", 2400], ["love", 2200], ["nod", 1300], ["surprise", 900]];
+
+const EAR: Record<EarState, string> = {
+  off: "",
+  warming: "Getting ready to listen",
+  on: "Listening for “Hey Miimii”",
+  resting: "Tap to talk",
+};
 
 const PAGE_TIPS: Record<string, string> = {
   "/create": "Type a task and I'll pick its stats, difficulty and how often it repeats.",
@@ -69,7 +76,7 @@ export default function Mascot() {
   const [talk, setTalk] = useState<{ mode: "listen" | "say"; text?: string; n: number } | null>(null);
   const [bubble, setBubble] = useState<string | null>(null);
   const [mood, setMood] = useState<WispMood>("idle");
-  const [hands, setHands] = useState(false);
+  const [ear, setEar] = useState<EarState>("off");
   const btn = useRef<HTMLButtonElement>(null);
   const lastActive = useRef(Date.now());
   const busy = useRef(false); // in the middle of an act
@@ -215,9 +222,9 @@ export default function Mascot() {
   // "Hey Miimii": opens the screen and acts on whatever came after the name.
   useEffect(() => {
     if (!on) return;
-    const sync = () => setHands(wakeEnabled() && speechSupported());
+    const sync = () => setEar(earState());
     sync();
-    window.addEventListener("gomii:wake", sync);
+    window.addEventListener("gomii:ear", sync);
     const off = onWake((rest) => {
       setBubble(null);
       sfx("chirp");
@@ -225,7 +232,7 @@ export default function Mascot() {
       setTalk((t) => ({ mode: rest.length > 2 ? "say" : "listen", text: rest, n: (t?.n ?? 0) + 1 }));
     });
     return () => {
-      window.removeEventListener("gomii:wake", sync);
+      window.removeEventListener("gomii:ear", sync);
       off();
     };
   }, [on]);
@@ -236,7 +243,6 @@ export default function Mascot() {
     wakeVoice();
     sfx("chirp");
     if (btn.current) {
-      burstFrom(btn.current, { count: 18, size: 17, speed: 3 });
       if (!reducedMotion()) gsap.fromTo(btn.current, { scale: 0.85 }, { scale: 1, duration: 0.5, ease: "elastic.out(1.2, 0.4)", clearProps: "transform" });
     }
     setTalk((t) => ({ mode: "listen", n: (t?.n ?? 0) + 1 }));
@@ -255,7 +261,7 @@ export default function Mascot() {
           )}
           <button ref={btn} className="gem wisp-host" onClick={start} aria-label="Talk to Miimii" data-sfx="none">
             <WispSprite mood={mood} size={70} track />
-            {hands && <span className="gem-ear" title="Listening for “Hey Miimii”" />}
+            {ear !== "off" && <span className={`gem-ear gem-ear--${ear}`} title={EAR[ear]} />}
           </button>
         </div>
       )}

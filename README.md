@@ -226,3 +226,10 @@ If the download fails, run `npm run ai:setup` again. Until then the app fetches 
   - tabs are fetched ahead and kept for a short while; Quests sends about a quarter of the data;
   - slow book sites no longer hold up the first page load.
 - Run `npm run build` then `npm start` for real use. `npm run dev` is always several times slower.
+
+## v2.17
+
+- The microphone opens once. "Hey Miimii" waits 4 seconds after the app loads (`WARM_UP` in `lib/speech.ts`), then keeps one listener open. Phones that close it early are not reopened in a loop; it rests until you return to the app or talk to Miimii.
+- The light by Miimii: pulsing grey while getting ready, green while listening, still grey while resting.
+- No particles on touch or under the pointer. Rewards, new tasks and ambient sparks are unchanged.
+- `VoiceDesk.tsx` is an empty leftover and can be deleted.

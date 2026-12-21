@@ -15,6 +15,7 @@ type Rec = {
   onresult: ((e: { results: { length: number; [i: number]: Result } }) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
+  onstart: (() => void) | null;
   start: () => void;
   stop: () => void;
   abort: () => void;
@@ -65,6 +66,8 @@ export function listenOnce(o: {
   onInterim: (text: string) => void;
   onHeard: (alternatives: string[], confidence: number) => void;
   onEnd: (why: SpeechEnd) => void;
+  /** The microphone is really open now. */
+  onOpen?: () => void;
   patience?: number;
   pause?: number;
 }): Listening {
@@ -73,10 +76,12 @@ export function listenOnce(o: {
     o.onEnd("blocked");
     return { cancel: () => undefined, finish: () => undefined };
   }
-  pauseWake();
+  const clearing = pauseWake();
   const patience = o.patience ?? 12_000;
   const pause = o.pause ?? 2_600;
-  const started = Date.now();
+  let started = Date.now();
+  let opened = false;
+  let reopens = 0;
   const lang = navigator.language?.startsWith("en") ? navigator.language : "en-US";
   let rec: Rec | null = null;
   let over = false;
@@ -122,6 +127,13 @@ export function listenOnce(o: {
     r.maxAlternatives = 4;
     if (local) r.processLocally = true;
     const base = done;
+    const from = Date.now();
+    r.onstart = () => {
+      if (over || rec !== r || opened) return;
+      opened = true;
+      started = Date.now(); // thinking time counts from when it can hear
+      o.onOpen?.();
+    };
     r.onresult = (e) => {
       if (over || rec !== r) return;
       lastHeard = Date.now();
@@ -149,8 +161,13 @@ export function listenOnce(o: {
       done = text();
       partial = "";
       if (why === "blocked" || why === "offline") return close(true);
-      // The browser gave up early. Keep going until it's really quiet.
-      setTimeout(() => round(local), 120);
+      // The browser closed the microphone early. Phones chime every time it
+      // opens, so there it's used as is. Computers get two quiet retries.
+      const heard = Boolean(text());
+      const again = isPhone() ? !heard && reopens < 1 && Date.now() - from < 400 : reopens < 2;
+      if (!again) return close(true);
+      reopens++;
+      setTimeout(() => round(local), 350);
     };
     try {
       r.start();
@@ -161,26 +178,57 @@ export function listenOnce(o: {
   };
 
   // Newer Chrome can recognise speech on the device. Use that when it's installed.
-  if (Rec.available && "processLocally" in Rec.prototype) {
-    Rec.available({ langs: [lang], processLocally: true })
-      .then((s) => round(s === "available"))
-      .catch(() => round(false));
-  } else round(false);
+  const begin = () => {
+    if (Rec.available && "processLocally" in Rec.prototype) {
+      Rec.available({ langs: [lang], processLocally: true })
+        .then((s) => round(s === "available"))
+        .catch(() => round(false));
+    } else round(false);
+  };
+  // Let the "Hey Miimii" listener let go first, or the two fight over the microphone.
+  if (clearing) setTimeout(begin, 350);
+  else begin();
 
   return { cancel: () => close(false), finish: () => close(true) };
 }
 
+function isPhone() {
+  const ua = navigator.userAgent;
+  return /Android|iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
+
 // ------------------------------------------------------------- "Hey Miimii"
 // Listens for the name while gomii is open and on screen. Off until the player
-// turns it on. Browsers allow one listener at a time, so it steps aside
-// whenever the panel is listening.
+// turns it on. The microphone opens once, a few seconds after the app has
+// loaded, and stays open. Browsers allow one listener at a time, so this one
+// steps aside while Miimii's screen is listening.
 
 const WAKE_KEY = "gomii-wake";
+/** Time for the app to load and settle before the microphone opens. */
+const WARM_UP = 4000;
+
+/** off, getting ready, listening, or resting because this phone won't hold the microphone open. */
+export type EarState = "off" | "warming" | "on" | "resting";
+
 let wakeRec: Rec | null = null;
 let wakeCb: ((rest: string) => void) | null = null;
 let holds = 0;
-let retry: ReturnType<typeof setTimeout> | undefined;
-let wait = 300;
+let timer: ReturnType<typeof setTimeout> | undefined;
+let gap = 1000;
+let ear: EarState = "off";
+let warmAt = 0;
+let mic: MediaStream | null = null;
+let micAsked = false;
+
+export function earState() {
+  return ear;
+}
+
+function setEar(s: EarState) {
+  if (ear === s) return;
+  ear = s;
+  window.dispatchEvent(new Event("gomii:ear"));
+}
 
 export function wakeEnabled() {
   try {
@@ -197,36 +245,66 @@ export function setWakeEnabled(on: boolean) {
     /* private mode */
   }
   window.dispatchEvent(new Event("gomii:wake"));
-  if (on) runWake();
-  else stopWake();
+  if (on) plan(600);
+  else {
+    stopWake();
+    dropMic();
+    setEar("off");
+  }
+}
+
+const wanted = () => Boolean(engine() && wakeCb && wakeEnabled());
+
+/** The only way the listener ever starts: one timer, so requests can't pile up. */
+function plan(ms: number) {
+  clearTimeout(timer);
+  if (!wanted()) return;
+  if (!wakeRec) setEar("warming");
+  timer = setTimeout(runWake, Math.max(ms, warmAt - Date.now()));
 }
 
 /** Calls `cb` with whatever followed the name ("" if nothing did). */
 export function onWake(cb: (rest: string) => void) {
   wakeCb = cb;
-  const vis = () => (document.hidden ? stopWake() : runWake());
+  warmAt ||= Date.now() + WARM_UP;
+  const vis = () => {
+    if (document.hidden) {
+      stopWake();
+      dropMic();
+    } else plan(1200);
+  };
   document.addEventListener("visibilitychange", vis);
-  runWake();
+  plan(0);
   return () => {
     wakeCb = null;
     document.removeEventListener("visibilitychange", vis);
     stopWake();
+    dropMic();
   };
 }
 
+/** Returns true if the listener was running and needs a moment to let go. */
 function pauseWake() {
   holds++;
+  const live = wakeRec !== null;
   stopWake();
+  return live;
+}
+
+/** Keeps "Hey Miimii" quiet for as long as the talking screen is open. */
+export function holdWake() {
+  const live = pauseWake();
+  let held = true;
+  return { live, release: () => { if (held) resumeWake(); held = false; } };
 }
 
 function resumeWake() {
   holds = Math.max(0, holds - 1);
-  clearTimeout(retry);
-  retry = setTimeout(runWake, 600);
+  if (!holds) plan(1500);
 }
 
 function stopWake() {
-  clearTimeout(retry);
+  clearTimeout(timer);
   const r = wakeRec;
   wakeRec = null;
   try {
@@ -236,29 +314,60 @@ function stopWake() {
   }
 }
 
+/**
+ * Desktop Chrome ends a quiet listener every so often. Holding the microphone
+ * open ourselves keeps its indicator steady instead of blinking each time.
+ * Phones can't share the microphone like this, so they skip it.
+ */
+function holdMic() {
+  if (mic || micAsked || isPhone() || !/Chrome\//.test(navigator.userAgent)) return;
+  micAsked = true;
+  navigator.mediaDevices
+    ?.getUserMedia({ audio: true })
+    .then((m) => {
+      if (wanted() && !document.hidden) mic = m;
+      else m.getTracks().forEach((t) => t.stop());
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      micAsked = false;
+    });
+}
+
+function dropMic() {
+  mic?.getTracks().forEach((t) => t.stop());
+  mic = null;
+}
+
 function runWake() {
   const Rec = engine();
-  if (!Rec || wakeRec || holds > 0 || !wakeCb || !wakeEnabled() || document.hidden) return;
+  if (!Rec || wakeRec || holds > 0 || !wanted() || document.hidden) return;
   const rec = new Rec();
   wakeRec = rec;
+  const from = Date.now();
   let fired = false;
+  let refused = false;
   rec.lang = navigator.language?.startsWith("en") ? navigator.language : "en-US";
   rec.continuous = true;
   rec.interimResults = true;
   rec.maxAlternatives = 3;
 
   const fire = (rest: string) => {
-    if (fired) return;
+    if (fired || wakeRec !== rec) return;
     fired = true;
     stopWake();
     wakeCb?.(rest);
-    // If the panel has nothing to ask, go back to waiting for the name.
-    retry = setTimeout(runWake, 1500);
+    // If Miimii has nothing to ask, go back to waiting for the name.
+    plan(3000);
   };
 
   let settle: ReturnType<typeof setTimeout> | undefined;
+  rec.onstart = () => {
+    if (wakeRec !== rec) return;
+    setEar("on");
+    holdMic();
+  };
   rec.onresult = (e) => {
-    wait = 300;
     const last = e.results[e.results.length - 1];
     for (let i = 0; i < last.length; i++) {
       const rest = afterWake(last[i].transcript);
@@ -271,18 +380,28 @@ function runWake() {
     }
   };
   rec.onerror = (e) => {
-    if (e.error === "not-allowed" || e.error === "service-not-allowed") setWakeEnabled(false);
-    else if (e.error === "network") wait = Math.min(60_000, wait * 4);
+    if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture") refused = true;
   };
   rec.onend = () => {
     if (wakeRec !== rec) return;
     wakeRec = null;
     clearTimeout(settle);
-    if (!fired) retry = setTimeout(runWake, wait);
+    if (refused) return setWakeEnabled(false);
+    const lived = Date.now() - from;
+    if (isPhone() && lived < 30_000) {
+      // Opening it again would chime over and over. Rest until the player comes
+      // back to the app or talks to Miimii.
+      setEar("resting");
+      return;
+    }
+    // A listener that dies straight away waits longer each time.
+    gap = lived > 5000 ? 1000 : Math.min(60_000, gap * 3);
+    timer = setTimeout(runWake, gap);
   };
   try {
     rec.start();
   } catch {
     wakeRec = null;
+    setEar("resting");
   }
 }
