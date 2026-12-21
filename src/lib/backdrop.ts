@@ -92,23 +92,43 @@ type Scene = {
 const SCENE: Record<SceneName, Scene> = {
   // Large diamonds scattered at random, each floating on its own slow path.
   drifters: {
-    make: (rng) =>
-      Array.from({ length: 3 }, () => ({
-        x: rng() * 1.2 - 0.1,
-        y: rng() * 1.2 - 0.1,
-        r: 0.09 + Math.pow(rng(), 1.4) * 0.24,
-        ph: rng() * 100,
-        sp: 0.00005 + rng() * 0.00009,
-        tone: Math.floor(rng() * 4),
-        shade: 0.55 + rng() * 0.6,
-        tilt: (rng() - 0.5) * 0.4,
-        stretch: 1 + rng() * 0.25,
-      })).sort((a, b) => b.r - a.r),
+    // Placed so no two diamonds can touch, even at the far ends of their drift.
+    make: (rng, w, h) => {
+      const S = Math.max(w, h, 1);
+      const DRIFT = 0.04; // how far each one wanders, as a share of the screen
+      const items: { x: number; y: number; r: number; ph: number; sp: number; tone: number; shade: number; tilt: number; stretch: number }[] = [];
+      for (let n = 0; n < 3; n++) {
+        for (let tries = 0; tries < 300; tries++) {
+          const shrink = 1 - Math.min(0.5, tries / 400); // ease off on size if space is tight
+          const r = (0.09 + Math.pow(rng(), 1.4) * 0.22) * shrink;
+          const x = rng() * 1.1 - 0.05;
+          const y = rng() * 1.1 - 0.05;
+          const clear = items.every((o) => {
+            const d = Math.hypot((x - o.x) * w, (y - o.y) * h);
+            // Diamonds reach r*1.25 at their tips; leave room for both to drift toward each other.
+            return d > (r + o.r) * S * 1.25 + DRIFT * 2 * S * 2;
+          });
+          if (!clear) continue;
+          items.push({
+            x,
+            y,
+            r,
+            ph: rng() * 100,
+            sp: 0.00005 + rng() * 0.00009,
+            tone: Math.floor(rng() * 4),
+            shade: 0.55 + rng() * 0.6,
+            tilt: (rng() - 0.5) * 0.4,
+            stretch: 1 + rng() * 0.25,
+          });
+          break;
+        }
+      }
+      return items.sort((a, b) => b.r - a.r);
+    },
     draw(g, e, items: { x: number; y: number; r: number; ph: number; sp: number; tone: number; shade: number; tilt: number; stretch: number }[]) {
       for (const d of items) {
-        const depth = d.r * 3;
-        const cx = d.x * e.w + Math.sin(e.t * d.sp + d.ph) * e.S * 0.06 + e.px * 40 * depth;
-        const cy = d.y * e.h + Math.cos(e.t * d.sp * 0.8 + d.ph * 1.3) * e.S * 0.05 + e.py * 30 * depth - e.scroll * 0.1 * depth;
+        const cx = d.x * e.w + Math.sin(e.t * d.sp + d.ph) * e.S * 0.04 + e.px * 12;
+        const cy = d.y * e.h + Math.cos(e.t * d.sp * 0.8 + d.ph * 1.3) * e.S * 0.04 + e.py * 10 - e.scroll * 0.03;
         const rot = d.tilt + Math.sin(e.t * d.sp * 0.6 + d.ph) * 0.12;
         const breathe = 1 + 0.05 * Math.sin(e.t / 3000 + d.ph);
         diamond(g, e, cx, cy, d.r * e.S * breathe, rot, d.tone, d.shade, { stretch: d.stretch });
