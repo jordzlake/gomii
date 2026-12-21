@@ -1,164 +1,272 @@
 "use client";
 
-// Gray diamond backdrops. Thin double-outlined diamonds (the original gomii
-// pattern) arranged as slow, looping fractals. Six scenes; the app moves to a
-// new one on every screen change and crossfades between them.
+// Gray diamond backdrops. Big, very light, softly filled diamonds in several
+// pale shades that layer where they overlap. Nothing sits on a grid: every
+// scene is laid out at random each time it appears, then drifts, breathes or
+// grows slowly. The app moves to a different scene on every screen change.
 
-export const SCENES = ["tunnel", "ripple", "recursive", "spiral", "drift", "orbit"] as const;
+export const SCENES = ["drifters", "bloom", "cascade", "echo", "petals", "giants"] as const;
 export type SceneName = (typeof SCENES)[number];
+
+type Rng = () => number;
+
+function makeRng(seed: number): Rng {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Stable 0..1 noise for a pair of integers, so things born over time stay random but repeatable. */
+function hash(a: number, b: number, seed: number) {
+  return makeRng((a * 73856093) ^ (b * 19349663) ^ seed)();
+}
 
 type Env = {
   w: number;
   h: number;
+  /** The larger screen side, so sizes scale with the screen. */
+  S: number;
   t: number;
   px: number;
   py: number;
   scroll: number;
-  /** Line colour at a given opacity, already scaled by the crossfade. */
-  ink: (a: number) => string;
+  fade: number;
+  dark: boolean;
 };
 
-const TAU = Math.PI * 2;
+// Pale shades of the gomii gray: blue-gray, violet-gray, slate.
+const TONES_LIGHT = ["138,141,170", "150,142,184", "128,146,176", "160,163,186"];
+const TONES_DARK = ["255,255,255", "214,220,255", "232,222,255", "220,240,255"];
 
-function path(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, rot: number) {
-  for (let k = 0; k < 4; k++) {
-    const a = rot + (k * Math.PI) / 2;
-    const x = cx + Math.cos(a) * r;
-    const y = cy + Math.sin(a) * r;
-    if (k === 0) g.moveTo(x, y);
-    else g.lineTo(x, y);
-  }
-  g.closePath();
-}
-
-/** The gomii mark: a diamond with a fainter one inset inside it. */
-function mark(g: CanvasRenderingContext2D, e: Env, cx: number, cy: number, r: number, rot: number, a: number) {
-  if (a < 0.004 || r < 1.5) return;
-  g.beginPath();
-  path(g, cx, cy, r, rot);
-  g.strokeStyle = e.ink(a);
-  g.stroke();
-  if (r > 7) {
+/** One diamond: a very light fill, a thin outline and a fainter inset outline. */
+function diamond(
+  g: CanvasRenderingContext2D,
+  e: Env,
+  cx: number,
+  cy: number,
+  r: number,
+  rot: number,
+  tone: number,
+  shade: number,
+  opts: { fill?: number; line?: number; stretch?: number } = {}
+) {
+  if (r < 2 || shade <= 0.003) return;
+  const rgb = (e.dark ? TONES_DARK : TONES_LIGHT)[tone % 4];
+  const k = shade * e.fade;
+  const stretch = opts.stretch ?? 1;
+  const pts = (rr: number) =>
+    [0, 1, 2, 3].map((i) => {
+      const a = rot + (i * Math.PI) / 2;
+      const s = i % 2 === 0 ? 1 : stretch; // top and bottom points reach a little further
+      return [cx + Math.sin(a) * rr, cy - Math.cos(a) * rr * s] as const;
+    });
+  const trace = (rr: number) => {
+    const p = pts(rr);
     g.beginPath();
-    path(g, cx, cy, r * 0.69, rot);
-    g.strokeStyle = e.ink(a * 0.5);
+    g.moveTo(p[0][0], p[0][1]);
+    for (let i = 1; i < 4; i++) g.lineTo(p[i][0], p[i][1]);
+    g.closePath();
+  };
+
+  trace(r);
+  g.fillStyle = `rgba(${rgb},${Math.min(1, (opts.fill ?? 0.055) * k)})`;
+  g.fill();
+  g.strokeStyle = `rgba(${rgb},${Math.min(1, (opts.line ?? 0.18) * k)})`;
+  g.stroke();
+  if (r > 18) {
+    trace(r * 0.69);
+    g.strokeStyle = `rgba(${rgb},${Math.min(1, (opts.line ?? 0.2) * 0.5 * k)})`;
     g.stroke();
   }
 }
 
-const SCENE_DRAW: Record<SceneName, (g: CanvasRenderingContext2D, e: Env) => void> = {
-  // Nested diamonds that zoom outward forever.
-  tunnel(g, e) {
-    const cx = e.w * 0.78 + e.px * 20;
-    const cy = e.h * 0.2 + e.py * 16 - e.scroll * 0.05;
-    const far = Math.hypot(Math.max(cx, e.w - cx), Math.max(cy, e.h - cy)) * 1.15;
-    const L = 14;
-    for (let i = 0; i < L; i++) {
-      const life = (e.t / 30000 + i / L) % 1;
-      const r = 10 * Math.pow(far / 10, life);
-      const a = Math.pow(Math.sin(life * Math.PI), 1.4) * 0.55;
-      const rot = Math.sin(life * Math.PI) * 0.25 + e.scroll * 0.0004;
-      mark(g, e, cx, cy, r, rot, a);
-    }
-  },
+type Scene = {
+  make: (rng: Rng, w: number, h: number) => unknown;
+  draw: (g: CanvasRenderingContext2D, e: Env, state: never) => void;
+};
 
-  // A lattice of diamonds; a slow wave swells them as it passes.
-  ripple(g, e) {
-    const step = 58;
-    const ox = e.w * (0.5 + 0.35 * Math.sin(e.t / 9000)) + e.px * 30;
-    const oy = e.h * (0.35 + 0.25 * Math.cos(e.t / 11000)) + e.py * 30;
-    const shift = (e.scroll * 0.15) % step;
-    for (let y = -step; y < e.h + step; y += step) {
-      for (let x = -step, row = Math.round(y / step); x < e.w + step; x += step) {
-        const cx = x + (row % 2 ? step / 2 : 0);
-        const cy = y - shift;
-        const d = Math.hypot(cx - ox, cy - oy);
-        const wave = 0.5 + 0.5 * Math.sin(d / 70 - e.t / 1100);
-        const s = 0.18 + 0.82 * Math.pow(wave, 2.2);
-        mark(g, e, cx, cy, (step / 2) * 0.82 * s, wave * 0.35, 0.12 + 0.4 * wave * wave);
+const SCENE: Record<SceneName, Scene> = {
+  // Large diamonds scattered at random, each floating on its own slow path.
+  drifters: {
+    make: (rng) =>
+      Array.from({ length: 11 }, () => ({
+        x: rng() * 1.2 - 0.1,
+        y: rng() * 1.2 - 0.1,
+        r: 0.07 + Math.pow(rng(), 1.6) * 0.26,
+        ph: rng() * 100,
+        sp: 0.00005 + rng() * 0.00009,
+        tone: Math.floor(rng() * 4),
+        shade: 0.55 + rng() * 0.6,
+        tilt: (rng() - 0.5) * 0.4,
+        stretch: 1 + rng() * 0.25,
+      })).sort((a, b) => b.r - a.r),
+    draw(g, e, items: { x: number; y: number; r: number; ph: number; sp: number; tone: number; shade: number; tilt: number; stretch: number }[]) {
+      for (const d of items) {
+        const depth = d.r * 3;
+        const cx = d.x * e.w + Math.sin(e.t * d.sp + d.ph) * e.S * 0.06 + e.px * 40 * depth;
+        const cy = d.y * e.h + Math.cos(e.t * d.sp * 0.8 + d.ph * 1.3) * e.S * 0.05 + e.py * 30 * depth - e.scroll * 0.1 * depth;
+        const rot = d.tilt + Math.sin(e.t * d.sp * 0.6 + d.ph) * 0.12;
+        const breathe = 1 + 0.05 * Math.sin(e.t / 3000 + d.ph);
+        diamond(g, e, cx, cy, d.r * e.S * breathe, rot, d.tone, d.shade, { stretch: d.stretch });
       }
-    }
+    },
   },
 
-  // A diamond that splits into four at its corners, again and again, breathing.
-  recursive(g, e) {
-    const cx = e.w * 0.5 + e.px * 18;
-    const cy = e.h * 0.45 + e.py * 14 - e.scroll * 0.04;
-    const R = Math.min(e.w, e.h) * 0.5;
-    const breathe = 0.5 + 0.5 * Math.sin(e.t / 3200);
-    const spin = e.t / 26000;
-    const rec = (x: number, y: number, r: number, depth: number, rot: number) => {
-      mark(g, e, x, y, r, rot, 0.1 + depth * 0.12);
-      if (depth === 0) return;
-      const k = 0.4 + 0.08 * breathe;
-      const reach = 0.7 + 0.25 * breathe;
-      for (let i = 0; i < 4; i++) {
-        const a = rot + (i * Math.PI) / 2;
-        rec(x + Math.cos(a) * r * reach, y + Math.sin(a) * r * reach, r * k, depth - 1, rot - spin * 0.8);
-      }
-    };
-    rec(cx, cy, R * 0.8, 3, spin);
-  },
-
-  // Diamonds on a golden-angle spiral, like seeds in a sunflower, turning.
-  spiral(g, e) {
-    const cx = e.w * 0.62 + e.px * 22;
-    const cy = e.h * 0.4 + e.py * 18 - e.scroll * 0.05;
-    const n = 220;
-    const c = Math.max(e.w, e.h) / 30;
-    const turn = e.t / 40000;
-    const golden = Math.PI * (3 - Math.sqrt(5));
-    for (let i = 1; i < n; i++) {
-      const a = i * golden + turn * (1 + 3 / Math.sqrt(i));
-      const r = c * Math.sqrt(i);
-      const pulse = 0.5 + 0.5 * Math.sin(i * 0.15 - e.t / 900);
-      mark(g, e, cx + Math.cos(a) * r, cy + Math.sin(a) * r, 3 + Math.sqrt(i) * 1.1 * (0.6 + 0.4 * pulse), a, 0.1 + 0.35 * pulse * (1 - i / n));
-    }
-  },
-
-  // The original drifting pattern, in three depths moving at different speeds.
-  drift(g, e) {
-    const layers = [
-      { size: 22, gap: 92, speed: 0.008, a: 0.22 },
-      { size: 38, gap: 160, speed: 0.014, a: 0.34 },
-      { size: 74, gap: 300, speed: 0.024, a: 0.2 },
-    ];
-    for (const L of layers) {
-      const off = (e.t * L.speed + e.scroll * L.speed * 20) % L.gap;
-      const sx = e.px * L.size * 0.4;
-      const sy = e.py * L.size * 0.4;
-      for (let y = -L.gap; y < e.h + L.gap; y += L.gap) {
-        for (let x = -L.gap, row = Math.round(y / L.gap); x < e.w + L.gap; x += L.gap) {
-          const cx = x + off + sx + (row % 2 ? L.gap / 2 : 0);
-          const cy = y + off + sy;
-          const twinkle = 0.65 + 0.35 * Math.sin(e.t / 1800 + x * 0.013 + y * 0.021);
-          mark(g, e, cx, cy, L.size * (0.85 + 0.15 * twinkle), 0, L.a * twinkle);
+  // Diamonds bloom out of a few wandering seeds at uneven moments and sizes.
+  bloom: {
+    make: (rng) => ({
+      seed: Math.floor(rng() * 1e9),
+      seeds: Array.from({ length: 4 }, () => ({
+        x: 0.1 + rng() * 0.8,
+        y: 0.05 + rng() * 0.8,
+        period: 2600 + rng() * 3200,
+        off: rng() * 5000,
+        ph: rng() * 100,
+      })),
+    }),
+    draw(g, e, s: { seed: number; seeds: { x: number; y: number; period: number; off: number; ph: number }[] }) {
+      const LIFE = 11000;
+      s.seeds.forEach((src, k) => {
+        const first = Math.floor((e.t - LIFE - src.off) / src.period);
+        const lastIdx = Math.floor((e.t - src.off) / src.period);
+        for (let i = Math.max(0, first); i <= lastIdx; i++) {
+          const born = src.off + i * src.period;
+          const age = (e.t - born) / LIFE;
+          if (age < 0 || age > 1) continue;
+          const size = 0.15 + hash(k, i, s.seed) * 0.35;
+          const tone = Math.floor(hash(i, k, s.seed) * 4);
+          const tilt = (hash(k + 9, i, s.seed) - 0.5) * 0.6;
+          const cx = (src.x + Math.sin(born / 9000 + src.ph) * 0.08) * e.w + e.px * 24;
+          const cy = (src.y + Math.cos(born / 11000 + src.ph) * 0.08) * e.h + e.py * 18 - e.scroll * 0.05;
+          const r = e.S * size * (0.06 + 0.94 * (1 - Math.pow(1 - age, 2.5)));
+          diamond(g, e, cx, cy, r, tilt * 0.6 + age * 0.1, tone, Math.pow(Math.sin(age * Math.PI), 1.2) * 1.1);
         }
-      }
-    }
+      });
+    },
   },
 
-  // Rings of diamonds orbiting in alternate directions, with a travelling swell.
-  orbit(g, e) {
-    const cx = e.w * 0.5 + e.px * 20;
-    const cy = e.h * 0.32 + e.py * 16 - e.scroll * 0.05;
-    const rings = Math.ceil(Math.hypot(e.w, e.h) / 2 / 64) + 1;
-    for (let k = 1; k <= rings; k++) {
-      const R = k * 64;
-      const count = 6 * k;
-      const dir = k % 2 ? 1 : -1;
-      const base = (dir * e.t) / (16000 + k * 2500);
-      for (let i = 0; i < count; i++) {
-        const a = base + (i / count) * TAU;
-        const swell = 0.5 + 0.5 * Math.sin(a * 3 - e.t / 1300 + k);
-        mark(g, e, cx + Math.cos(a) * R, cy + Math.sin(a) * R, 5 + 11 * swell, a, (0.1 + 0.38 * swell) * Math.max(0.2, 1 - k / (rings + 2)));
+  // Diamonds of every size rising slowly, like bubbles, at their own pace.
+  cascade: {
+    make: (rng) =>
+      Array.from({ length: 13 }, () => ({
+        x: rng(),
+        y: rng() * 1.8 - 0.4,
+        r: 0.05 + Math.pow(rng(), 1.8) * 0.2,
+        v: 0.000006 + rng() * 0.000014,
+        ph: rng() * 100,
+        tone: Math.floor(rng() * 4),
+        shade: 0.5 + rng() * 0.6,
+        spin: (rng() - 0.5) * 0.00005,
+      })).sort((a, b) => b.r - a.r),
+    draw(g, e, items: { x: number; y: number; r: number; v: number; ph: number; tone: number; shade: number; spin: number }[]) {
+      for (const d of items) {
+        const span = 1 + d.r * 4;
+        const y = ((((d.y - e.t * d.v) % span) + span) % span) - d.r * 2;
+        const cx = (d.x + Math.sin(e.t / 5000 + d.ph) * 0.04) * e.w + e.px * 30 * d.r * 4;
+        const cy = y * e.h - e.scroll * 0.15 * d.r * 4;
+        diamond(g, e, cx, cy, d.r * e.S, Math.sin(e.t * d.spin * 10 + d.ph) * 0.2, d.tone, d.shade, { stretch: 1.12 });
       }
-    }
+    },
+  },
+
+  // A tunnel of diamonds whose centre wanders, so each layer trails the last.
+  echo: {
+    make: (rng) => ({ a: 7000 + rng() * 5000, b: 9000 + rng() * 6000, p1: rng() * 100, p2: rng() * 100, tone: Math.floor(rng() * 4) }),
+    draw(g, e, s: { a: number; b: number; p1: number; p2: number; tone: number }) {
+      const L = 16;
+      const PERIOD = 34000;
+      for (let i = L - 1; i >= 0; i--) {
+        const life = (e.t / PERIOD + i / L) % 1;
+        const when = e.t - life * PERIOD * 0.5; // older, bigger layers follow where the centre used to be
+        const cx = (0.5 + 0.3 * Math.sin(when / s.a + s.p1)) * e.w + e.px * 30;
+        const cy = (0.38 + 0.24 * Math.sin(when / s.b + s.p2)) * e.h + e.py * 24 - e.scroll * 0.05;
+        const r = e.S * (0.02 + 0.9 * Math.pow(life, 1.7));
+        const shade = Math.pow(Math.sin(life * Math.PI), 1.3) * 0.65;
+        diamond(g, e, cx, cy, r, Math.sin(when / 6000) * 0.22, (s.tone + i) % 4, shade, { fill: 0.03 });
+      }
+    },
+  },
+
+  // Giant petals around a slowly moving heart, each breathing on its own beat.
+  petals: {
+    make: (rng) => ({
+      cx: 0.3 + rng() * 0.4,
+      cy: 0.25 + rng() * 0.35,
+      items: Array.from({ length: 8 }, () => ({
+        ang: rng() * Math.PI * 2,
+        dist: 0.05 + rng() * 0.22,
+        r: 0.12 + rng() * 0.22,
+        ph: rng() * 100,
+        tone: Math.floor(rng() * 4),
+        shade: 0.5 + rng() * 0.6,
+        stretch: 1 + rng() * 0.35,
+      })).sort((a, b) => b.r - a.r),
+    }),
+    draw(g, e, s: { cx: number; cy: number; items: { ang: number; dist: number; r: number; ph: number; tone: number; shade: number; stretch: number }[] }) {
+      const turn = e.t / 90000;
+      const hx = (s.cx + Math.sin(e.t / 23000) * 0.06) * e.w + e.px * 26;
+      const hy = (s.cy + Math.cos(e.t / 29000) * 0.05) * e.h + e.py * 20 - e.scroll * 0.06;
+      for (const p of s.items) {
+        const a = p.ang + turn;
+        const breathe = 0.85 + 0.15 * Math.sin(e.t / 2700 + p.ph);
+        const d = p.dist * e.S * (0.8 + 0.2 * Math.sin(e.t / 4100 + p.ph));
+        const tilt = Math.sin(a) * 0.28; // lean, but stay a diamond
+        diamond(g, e, hx + Math.cos(a) * d, hy + Math.sin(a) * d, p.r * e.S * breathe, tilt, p.tone, p.shade, { stretch: p.stretch });
+      }
+    },
+  },
+
+  // A few enormous diamonds half off the screen, with smaller ones circling them.
+  giants: {
+    make: (rng) => {
+      const giants = Array.from({ length: 3 + Math.floor(rng() * 2) }, () => ({
+        x: rng() < 0.5 ? -0.1 + rng() * 0.35 : 0.75 + rng() * 0.35,
+        y: rng() * 1.1 - 0.05,
+        r: 0.22 + rng() * 0.25,
+        ph: rng() * 100,
+        tone: Math.floor(rng() * 4),
+        shade: 0.6 + rng() * 0.5,
+      }));
+      const moons = Array.from({ length: 9 }, () => ({
+        host: Math.floor(rng() * giants.length),
+        orbit: 0.6 + rng() * 0.9,
+        r: 0.025 + rng() * 0.07,
+        sp: (rng() < 0.5 ? -1 : 1) * (0.000025 + rng() * 0.00004),
+        ph: rng() * Math.PI * 2,
+        tone: Math.floor(rng() * 4),
+        shade: 0.6 + rng() * 0.6,
+      }));
+      return { giants, moons };
+    },
+    draw(
+      g,
+      e,
+      s: {
+        giants: { x: number; y: number; r: number; ph: number; tone: number; shade: number }[];
+        moons: { host: number; orbit: number; r: number; sp: number; ph: number; tone: number; shade: number }[];
+      }
+    ) {
+      const at = s.giants.map((d) => ({
+        x: d.x * e.w + Math.sin(e.t / 17000 + d.ph) * e.S * 0.03 + e.px * 50,
+        y: d.y * e.h + Math.cos(e.t / 19000 + d.ph) * e.S * 0.03 + e.py * 40 - e.scroll * 0.08,
+        r: d.r * e.S * (1 + 0.04 * Math.sin(e.t / 3500 + d.ph)),
+      }));
+      s.giants.forEach((d, i) => diamond(g, e, at[i].x, at[i].y, at[i].r, Math.sin(e.t / 40000 + d.ph) * 0.15, d.tone, d.shade));
+      for (const m of s.moons) {
+        const host = at[m.host];
+        const a = m.ph + e.t * m.sp;
+        const R = host.r * m.orbit;
+        diamond(g, e, host.x + Math.cos(a) * R, host.y + Math.sin(a) * R * 0.8, m.r * e.S, Math.sin(a) * 0.25, m.tone, m.shade);
+      }
+    },
   },
 };
 
 export type BackdropOptions = { dark?: boolean; scene?: SceneName; intensity?: number };
-
 export type Backdrop = { setScene: (s: SceneName) => void; stop: () => void };
 
 export function reduced() {
@@ -169,13 +277,15 @@ export function startBackdrop(canvas: HTMLCanvasElement, opts: BackdropOptions =
   const g = canvas.getContext("2d");
   if (!g) return { setScene: () => undefined, stop: () => undefined };
   const still = reduced();
-  const rgb = opts.dark ? "255,255,255" : "138,141,170";
+  const dark = Boolean(opts.dark);
   const intensity = opts.intensity ?? 1;
 
-  let cur: SceneName = opts.scene ?? "tunnel";
-  let prev: SceneName | null = null;
-  let changedAt = -1e9;
-  const FADE = 1100;
+  type Live = { name: SceneName; state: unknown; seed: number };
+  const build = (name: SceneName, seed = Math.floor(Math.random() * 1e9)): Live => ({
+    name,
+    seed,
+    state: SCENE[name].make(makeRng(seed), w, h),
+  });
 
   let w = 0;
   let h = 0;
@@ -188,6 +298,10 @@ export function startBackdrop(canvas: HTMLCanvasElement, opts: BackdropOptions =
   let tx = 0;
   let ty = 0;
   let scroll = 0;
+  let changedAt = -1e9;
+  const FADE = 1300;
+  let cur: Live;
+  let prev: Live | null = null;
 
   const draw = (t: number) => {
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -196,17 +310,17 @@ export function startBackdrop(canvas: HTMLCanvasElement, opts: BackdropOptions =
     g.lineJoin = "miter";
     const mix = Math.min(1, (t - changedAt) / FADE);
     const ease = 1 - Math.pow(1 - mix, 3);
-    const run = (name: SceneName, alpha: number, zoom: number) => {
-      if (alpha <= 0.001) return;
+    const run = (live: Live, fade: number, zoom: number) => {
+      if (fade <= 0.001) return;
       g.save();
       g.translate(w / 2, h / 2);
       g.scale(zoom, zoom);
       g.translate(-w / 2, -h / 2);
-      SCENE_DRAW[name](g, { w, h, t, px, py, scroll, ink: (a) => `rgba(${rgb},${Math.min(1, a * alpha * intensity)})` });
+      SCENE[live.name].draw(g, { w, h, S: Math.max(w, h), t, px, py, scroll, fade: fade * intensity, dark }, live.state as never);
       g.restore();
     };
-    if (prev && mix < 1) run(prev, 1 - ease, 1 + ease * 0.06);
-    run(cur, prev ? ease : 1, prev ? 0.94 + ease * 0.06 : 1);
+    if (prev && mix < 1) run(prev, 1 - ease, 1 + ease * 0.08);
+    run(cur, prev ? ease : 1, prev ? 0.92 + ease * 0.08 : 1);
     if (mix >= 1) prev = null;
   };
 
@@ -217,9 +331,13 @@ export function startBackdrop(canvas: HTMLCanvasElement, opts: BackdropOptions =
     h = r.height;
     canvas.width = Math.max(1, w * ratio);
     canvas.height = Math.max(1, h * ratio);
-    if (still && ready) draw(20000);
+    if (ready) {
+      cur = build(cur.name, cur.seed);
+      if (still) draw(20000);
+    }
   };
   resize();
+  cur = build(opts.scene ?? "drifters");
   const ro = new ResizeObserver(resize);
   ro.observe(canvas);
 
@@ -250,10 +368,9 @@ export function startBackdrop(canvas: HTMLCanvasElement, opts: BackdropOptions =
   else raf = requestAnimationFrame(frame);
 
   return {
-    setScene(s) {
-      if (s === cur) return;
+    setScene(name) {
       prev = cur;
-      cur = s;
+      cur = build(name);
       changedAt = performance.now();
       if (still) {
         prev = null;

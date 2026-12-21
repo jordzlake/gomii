@@ -21,7 +21,7 @@ export default function Ambient({
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const backdrop = useRef<Backdrop | null>(null);
-  const current = useRef<SceneName>(scene ?? "tunnel");
+  const current = useRef<SceneName>(scene ?? "drifters");
   const path = usePathname();
 
   useEffect(() => {

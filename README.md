@@ -58,11 +58,14 @@ card deals, swaps, score counts, coins, clears, level-ups and goals each have th
 Players can mute it on the You page. Buttons choose their sound with a `data-sfx` attribute
 (`tap` by default, `none` to stay silent).
 
-**Backdrops.** `src/lib/backdrop.ts` draws the gray double-outlined gomii diamonds as six slow,
-looping fractal scenes: a zooming tunnel, a rippling lattice, a self-splitting diamond, a golden
-spiral, three-depth parallax drift, and orbiting rings. The app crossfades to a different scene
+**Backdrops.** `src/lib/backdrop.ts` draws large, very light gomii diamonds (soft fills in four
+pale gray shades, thin double outlines) that layer where they overlap. Six scenes, none on a grid:
+drifters (scattered floating diamonds), bloom (diamonds growing out of wandering seeds), cascade
+(diamonds rising like bubbles), echo (a tunnel whose centre wanders), petals (giant breathing
+petals around a moving heart) and giants (huge half-off-screen diamonds with smaller ones circling).
+Each scene is laid out at random every time it appears. The app crossfades to a different scene
 on every screen change and on the Quests tabs (`nextBackdrop()`). The reward screen uses a
-white-line tunnel.
+white echo.
 
 **Particles.** `src/lib/fx.ts` adds soft glowing wisps that drift upward from button presses,
 filling meters, finished cards and reward bursts.
