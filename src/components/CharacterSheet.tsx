@@ -11,6 +11,7 @@ import StatRadar from "./StatRadar";
 import SoundToggle from "./SoundToggle";
 import RemindersToggle from "./RemindersToggle";
 import DangerZone from "./DangerZone";
+import AiSettings from "./AiSettings";
 import { STATS, StatKey, xpForNextLevel } from "@/lib/stats";
 import { AVATARS, getAvatar } from "@/data/emoji";
 
@@ -161,6 +162,7 @@ export default function CharacterSheet({
 
       <SoundToggle />
       <RemindersToggle />
+      <AiSettings />
 
       <DangerZone />
 

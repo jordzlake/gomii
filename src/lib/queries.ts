@@ -4,6 +4,7 @@ import { PRESET_TASKS, Repeat, Task, isAvailable } from "./tasks";
 import { Difficulty, StatBlock, emptyStats, statTotal } from "./stats";
 import { IconName, isIcon } from "@/data/emoji";
 import { bookTask, findBook } from "./books";
+import { discoveryTask, findDiscovery } from "./discover";
 
 export type CustomTaskDoc = {
   _id: ObjectId;
@@ -118,6 +119,10 @@ export async function findTask(userId: string, key: string): Promise<Task | null
   if (key.startsWith("b_")) {
     const book = await findBook(key);
     return book ? bookTask(book) : null;
+  }
+  if (key.startsWith("d_")) {
+    const d = await findDiscovery(key);
+    return d ? discoveryTask(d) : null;
   }
   if (key.startsWith("c_")) {
     const id = key.slice(2);

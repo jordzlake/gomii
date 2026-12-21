@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Icon from "./Icons";
+import AiLine from "./AiLine";
+import { useAllocation } from "./useAllocation";
 import { DifficultyPicker, IconPicker, RepeatPicker, StatPicker } from "./Pickers";
 import { DIFFICULTY, Difficulty, STATS, StatKey } from "@/lib/stats";
 import type { ClientTask, Repeat } from "@/lib/taskMeta";
@@ -28,6 +30,8 @@ export default function TaskEditor({
   );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Only suggest once the title changes; an existing task keeps its settings unless asked.
+  const { alloc, thinking } = useAllocation(title === task.title ? "" : title);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -61,6 +65,24 @@ export default function TaskEditor({
           <label htmlFor="e-title">Task</label>
           <input id="e-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} required />
         </div>
+        <AiLine
+          alloc={alloc}
+          thinking={thinking}
+          action={
+            alloc
+              ? {
+                  label: "Apply",
+                  onClick: () => {
+                    setStatKeys(alloc.stats);
+                    setDifficulty(alloc.difficulty);
+                    setRepeat(alloc.repeat);
+                    setIcon(alloc.icon);
+                    if (categories.includes(alloc.category)) setCategory(alloc.category);
+                  },
+                }
+              : undefined
+          }
+        />
 
         <div className="field">
           <label htmlFor="e-cat">Category</label>

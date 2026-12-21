@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import Nav from "@/components/Nav";
 import ReminderClock from "@/components/ReminderClock";
+import Mascot from "@/components/Mascot";
 import { currentUser } from "@/lib/auth";
 import { unseenAchievements } from "@/lib/friends";
 
@@ -21,6 +22,7 @@ export default async function GameLayout({ children }: { children: React.ReactNo
       <div className="shell">{children}</div>
       <Nav friendAlerts={unseen} />
       <ReminderClock />
+      <Mascot />
     </div>
   );
 }

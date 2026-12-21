@@ -9,6 +9,11 @@ const nextConfig = {
         { key: "Service-Worker-Allowed", value: "/" },
       ],
     },
+    {
+      // The on-device model and its runtime never change at a given path.
+      source: "/ai/:path*",
+      headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+    },
   ],
 };
 export default nextConfig;

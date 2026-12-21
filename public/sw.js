@@ -1,5 +1,5 @@
 // gomii service worker: cache the shell, fonts and emoji; always revalidate pages.
-const CACHE = "gomii-v3";
+const CACHE = "gomii-v4";
 const PRECACHE = ["/offline.html", "/logo.svg", "/manifest.webmanifest", "/icons/icon-192.png"];
 
 // Google Fonts and the Noto animated emoji never change at a given URL.
@@ -46,6 +46,12 @@ self.addEventListener("fetch", (event) => {
 
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
+
+  // The on-device AI (library, runtime, model) never changes at a given path.
+  if (url.pathname.startsWith("/ai/") || url.pathname === "/ai-worker.js") {
+    event.respondWith(cacheFirst(request));
+    return;
+  }
 
   if (/\.(png|svg|webp|woff2?)$/.test(url.pathname) || url.pathname.startsWith("/_next/static")) {
     event.respondWith(cacheFirst(request));

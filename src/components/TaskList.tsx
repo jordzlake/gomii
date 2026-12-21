@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { searchTasks, useAiStatus } from "@/lib/ai/client";
 import Diamond from "./Diamond";
 import Emoji from "./Emoji";
 import Icon from "./Icons";
@@ -37,20 +38,40 @@ export default function TaskList({
   const [stat, setStat] = useState<StatKey | "All">("All");
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
+  const [scores, setScores] = useState<Map<string, number> | null>(null);
+  const ai = useAiStatus();
+
+  // Search by meaning: "get stronger" finds push-ups, "calm down" finds breathing.
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setScores(null);
+      return;
+    }
+    let live = true;
+    const id = setTimeout(async () => {
+      const r = await searchTasks(q, tasks).catch(() => null);
+      if (live) setScores(r);
+    }, 280);
+    return () => {
+      live = false;
+      clearTimeout(id);
+    };
+  }, [query, tasks, ai.status]);
 
   const cats = useMemo(() => ["All", ...Array.from(new Set(tasks.map((t) => t.category))).sort()], [tasks]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const match = (t: ClientTask) => {
+      if (q === "") return 1;
+      const plain = t.title.toLowerCase().includes(q) || t.category.toLowerCase().includes(q) ? 0.6 : 0;
+      return plain + (scores?.get(t.key) ?? 0);
+    };
     return tasks
-      .filter(
-        (t) =>
-          (category === "All" || t.category === category) &&
-          (stat === "All" || (t.stats[stat] ?? 0) > 0) &&
-          (q === "" || t.title.toLowerCase().includes(q) || t.category.toLowerCase().includes(q))
-      )
-      .sort((a, b) => order(a) - order(b) || a.levelUnlocked - b.levelUnlocked);
-  }, [tasks, category, stat, query]);
+      .filter((t) => (category === "All" || t.category === category) && (stat === "All" || (t.stats[stat] ?? 0) > 0) && match(t) > 0)
+      .sort((a, b) => (q ? match(b) - match(a) : 0) || order(a) - order(b) || a.levelUnlocked - b.levelUnlocked);
+  }, [tasks, category, stat, query, scores]);
 
   const shown = limit && !showAll ? visible.slice(0, limit) : visible;
 
@@ -63,7 +84,7 @@ export default function TaskList({
             <Icon name="search" />
             <input
               className="input"
-              placeholder="Search tasks, e.g. cook, sew, budget"
+              placeholder={ai.status === "ready" ? "Search by idea, e.g. get stronger, calm down" : "Search tasks, e.g. cook, sew, budget"}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />

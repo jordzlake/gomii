@@ -64,11 +64,9 @@ Players can mute it on the You page. Buttons choose their sound with a `data-sfx
 **Backdrops.** `src/lib/backdrop.ts` draws large, very light gomii diamonds (soft fills in four
 pale gray shades, thin double outlines) that layer where they overlap. Six scenes, none on a grid:
 drifters (scattered floating diamonds), bloom (diamonds growing out of wandering seeds), cascade
-(diamonds rising like bubbles), echo (a tunnel whose centre wanders), petals (giant breathing
-petals around a moving heart) and giants (huge half-off-screen diamonds with smaller ones circling).
+(diamonds rising like bubbles), and giants (huge half-off-screen diamonds with smaller ones circling).
 Each scene is laid out at random every time it appears. The app crossfades to a different scene
-on every screen change and on the Quests tabs (`nextBackdrop()`). The reward screen uses a
-white echo.
+on every screen change and on the Quests tabs (`nextBackdrop()`). The reward screen uses white drifters.
 
 **Particles.** `src/lib/fx.ts` adds soft glowing wisps that drift upward from button presses,
 filling meters, finished cards and reward bursts.
@@ -148,3 +146,26 @@ Times are the player's local time.
 
 **Dark mode.** Follows the device setting automatically: colours, backdrops, particles, the logo and
 the browser theme colour all switch.
+
+## v2.12: on-device AI and Gem, your coach
+
+Everything runs inside the app. Nothing a player types is sent to an AI service.
+
+**Two layers**
+- **Built-in classifier** (`src/lib/ai/lexical.ts`): word matching over the 465 labelled preset tasks, plus synonyms. It works instantly, offline, on any device, and on the server.
+- **On-device model** (`public/ai-worker.js`): all-MiniLM-L6-v2 (about 23 MB, quantised) running in a Web Worker through transformers.js. It understands meaning ("get stronger" → push-ups). It loads when the browser is idle, is cached by the service worker and IndexedDB, then works offline. Gem uses the built-in layer until it's ready, on data saver, or if it's switched off.
+
+**Setup**: `npm install` runs `npm run ai:setup`, which:
+- bundles the library into `public/ai/`,
+- copies the ONNX runtime,
+- downloads the model into `public/ai/models/`.
+
+If the download fails, run `npm run ai:setup` again. Until then the app fetches the model from Hugging Face on first use. `public/ai/` is generated, so it's git-ignored. Remember to run the setup step on your host's build too (it happens automatically on `npm install`/`npm ci`).
+
+**Where it's used**
+- **Create a task**: stats, difficulty, repeat, icon and category fill in as you type (✦). "Let Gem decide" re-applies them.
+- **Edit a task**: Gem suggests a new allocation when the title changes.
+- **Goals**: stat tags and icon come from the goal's title. "✦ Suggest tasks" proposes steps.
+- **Quests search**: searches by meaning, not just matching words.
+- **Gem** (the floating 🤖): next steps on skill ladders, routines at risk, streak savers, goal next steps, neglected stats, and today's culture picks. These come from Wikipedia's featured article and "on this day", plus trending books, with a safety filter. Tips are ranked by what you enjoy.
+- You → Settings has toggles for Gem and for the model.

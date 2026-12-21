@@ -7,6 +7,8 @@ import Emoji from "./Emoji";
 import Icon from "./Icons";
 import Meter from "./Meter";
 import { burstFrom } from "@/lib/fx";
+import { allocate } from "@/lib/ai/client";
+import { suggestSteps } from "@/lib/ai/goals";
 import { sfx } from "@/lib/sound";
 import { IconPicker, StatPicker } from "./Pickers";
 import Portal from "./Portal";
@@ -117,6 +119,49 @@ export default function GoalBoard({ goals: initial }: { goals: ClientGoal[] }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
+  const [ideas, setIdeas] = useState<Record<string, string[]>>({});
+  const [statsTouched, setStatsTouched] = useState(false);
+  const [autoStats, setAutoStats] = useState(false);
+
+  // Gem tags the new goal's stats from its name, until the player picks their own.
+  useEffect(() => {
+    if (statsTouched || title.trim().length < 3) return;
+    let live = true;
+    const id = setTimeout(async () => {
+      const a = await allocate(title).catch(() => null);
+      if (live && a && a.stats.length) {
+        setStatKeys(a.stats.slice(0, 2));
+        setIcon(a.icon);
+        setAutoStats(true);
+      }
+    }, 400);
+    return () => {
+      live = false;
+      clearTimeout(id);
+    };
+  }, [title, statsTouched]);
+
+  async function ideasFor(goal: ClientGoal) {
+    const list = await suggestSteps(goal.title, goal.steps.map((s) => s.title));
+    setIdeas((m) => ({ ...m, [goal.id]: list }));
+    sfx("select");
+  }
+
+  async function addIdea(goal: ClientGoal, idea: string) {
+    const data = await patch({ id: goal.id, action: "addSteps", titles: [idea] });
+    if (!data) return;
+    sfx("select");
+    setSteps(goal.id, data.steps);
+    setIdeas((m) => ({ ...m, [goal.id]: (m[goal.id] ?? []).filter((x) => x !== idea) }));
+  }
+
+  async function ideasForNew() {
+    if (title.trim().length < 2) return;
+    const list = await suggestSteps(title);
+    setStepsText((t) => [t.trim(), ...list].filter(Boolean).join("\n"));
+    sfx("select");
+  }
+
   async function create(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -133,6 +178,8 @@ export default function GoalBoard({ goals: initial }: { goals: ClientGoal[] }) {
     setDetail("");
     setStepsText("");
     setStatKeys([]);
+    setStatsTouched(false);
+    setAutoStats(false);
     setOpen(false);
     router.refresh();
   }
@@ -241,6 +288,20 @@ export default function GoalBoard({ goals: initial }: { goals: ClientGoal[] }) {
                   <span className="faint" style={{ fontSize: 12.5, gridColumn: "1 / -1" }}>
                     Press Enter to add each one. Paste a list to add several at once.
                   </span>
+                  <div style={{ gridColumn: "1 / -1" }}>
+                    <button type="button" className="btn btn--quiet btn--sm" onClick={() => ideasFor(g)} style={{ paddingLeft: 0 }}>
+                      ✦ Suggest tasks
+                    </button>
+                    {(ideas[g.id] ?? []).length > 0 && (
+                      <div className="suggest-chips">
+                        {ideas[g.id].map((idea) => (
+                          <button type="button" key={idea} className="suggest-chip" onClick={() => addIdea(g, idea)} data-sfx="none">
+                            + {idea}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </form>
               )}
 
@@ -318,11 +379,21 @@ export default function GoalBoard({ goals: initial }: { goals: ClientGoal[] }) {
             <span className="faint" style={{ fontSize: 13 }}>
               With tasks, the goal completes itself when the last one is ticked. You can add more later.
             </span>
+            <button type="button" className="btn btn--quiet btn--sm" style={{ paddingLeft: 0, justifySelf: "start" }} onClick={ideasForNew}>
+              ✦ Suggest tasks for this goal
+            </button>
           </div>
 
           <div className="field">
-            <span className="label">Stats it pays into</span>
-            <StatPicker value={statKeys} onChange={setStatKeys} points={GOAL_POINTS_PER_STAT} />
+            <span className={`label ${autoStats && !statsTouched ? "auto-dot" : ""}`}>Stats it pays into</span>
+            <StatPicker
+              value={statKeys}
+              onChange={(v) => {
+                setStatsTouched(true);
+                setStatKeys(v);
+              }}
+              points={GOAL_POINTS_PER_STAT}
+            />
           </div>
 
           <div className="field">

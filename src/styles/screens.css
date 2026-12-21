@@ -766,3 +766,125 @@
 .danger-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 0; flex-wrap: wrap; }
 .danger-row + .danger-row { border-top: 1px solid var(--line); }
 .danger-btn { color: var(--hard); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--hard) 45%, var(--line)); }
+
+/* -------------------------------------------------------------------- Gem */
+.gem {
+  position: fixed;
+  right: 14px;
+  bottom: calc(var(--nav-h) + 18px + var(--safe-b));
+  z-index: 55;
+  display: grid;
+  filter: drop-shadow(0 10px 18px rgba(36, 38, 72, 0.25));
+  animation: float 4.5s ease-in-out infinite;
+}
+.gem-badge { position: absolute; top: 4px; right: 2px; }
+.gem-think {
+  position: absolute;
+  inset: 6px;
+  border: 1.5px dashed color-mix(in srgb, var(--special) 70%, transparent);
+  transform: rotate(45deg);
+  animation: spin-slow 3s linear infinite;
+  pointer-events: none;
+}
+.gem-bubble {
+  position: fixed;
+  right: 84px;
+  bottom: calc(var(--nav-h) + 34px + var(--safe-b));
+  z-index: 55;
+  max-width: min(300px, calc(100vw - 110px));
+  padding: 10px 14px;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid color-mix(in srgb, var(--special) 40%, var(--line));
+  box-shadow: var(--shadow);
+}
+.gem-bubble::after {
+  content: "";
+  position: absolute;
+  right: -6px;
+  bottom: 16px;
+  width: 10px;
+  height: 10px;
+  background: var(--paper);
+  border-right: 1px solid color-mix(in srgb, var(--special) 40%, var(--line));
+  border-top: 1px solid color-mix(in srgb, var(--special) 40%, var(--line));
+  transform: rotate(45deg);
+}
+.gem-panel {
+  position: fixed;
+  right: 14px;
+  bottom: calc(var(--nav-h) + 92px + var(--safe-b));
+  z-index: 56;
+  width: min(380px, calc(100vw - 28px));
+  max-height: min(70dvh, 560px);
+  overflow-y: auto;
+  padding: 14px 16px 10px;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  backdrop-filter: blur(18px) saturate(1.3);
+  border: 1px solid color-mix(in srgb, var(--special) 35%, var(--line));
+  box-shadow: var(--shadow);
+}
+.gem-page { font-size: 13.5px; color: var(--ink-2); border-left: 3px solid var(--special); padding: 4px 0 4px 10px; margin: 0 0 10px; }
+.gem-tips { display: grid; gap: 4px; }
+.gem-tip { padding: 10px 0 4px; border-top: 1px solid var(--line); }
+.gem-tip p { margin: 0 0 8px; font-size: 14.5px; line-height: 1.45; }
+.gem-task {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 10px 4px 2px;
+  text-align: left;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  margin-bottom: 4px;
+  transition: border-color 0.2s;
+}
+.gem-task:hover { border-color: var(--special); }
+.gem-task-title { display: block; font-weight: 800; font-size: 13.5px; line-height: 1.3; }
+
+.ai-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 2px 0 16px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--special) 7%, var(--paper));
+  border-left: 3px solid var(--special);
+}
+.ai-line b { color: var(--ink); }
+.ai-tag {
+  font-family: var(--display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--special);
+}
+.auto-dot::after { content: " ✦"; color: var(--special); font-size: 10px; }
+.suggest-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.suggest-chip {
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  border: 1px dashed color-mix(in srgb, var(--special) 55%, var(--line));
+  color: var(--ink);
+  background: var(--paper);
+  transition: background 0.2s, border-color 0.2s;
+}
+.suggest-chip:hover { border-style: solid; background: color-mix(in srgb, var(--special) 8%, var(--paper)); }
+
+@media (min-width: 1000px) {
+  .gem { bottom: 24px; right: 24px; }
+  .gem-bubble { bottom: 40px; right: 96px; }
+  .gem-panel { bottom: 100px; right: 24px; }
+}

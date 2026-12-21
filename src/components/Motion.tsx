@@ -6,7 +6,7 @@ import { burst, reducedMotion, wisp } from "@/lib/fx";
 import { sfx, unlockAudio, type SoundName } from "@/lib/sound";
 
 const PRESS =
-  ".btn, .dbtn, .filter, .toggle, .icon-btn, .trow, .card, .nav-item, .cheer, .avatar-opt, .shelf-book, .seg button, .switch, .icon-picker button, .goal, .chip-btn";
+  ".btn, .dbtn, .filter, .toggle, .icon-btn, .trow, .card, .nav-item, .cheer, .avatar-opt, .shelf-book, .seg button, .switch, .icon-picker button, .goal, .chip-btn, .gem, .gem-task, .suggest-chip";
 const CLICKABLE = "button, a[href], [role='button'], summary, label.toggle";
 const HOVER = ".card, .trow, .shelf-book, .avatar-opt, .goal";
 

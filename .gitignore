@@ -1,3 +1,6 @@
 node_modules
 .next
 .env.local
+
+# On-device AI files (made by npm run ai:setup)
+/public/ai/

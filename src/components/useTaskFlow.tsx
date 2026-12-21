@@ -50,6 +50,7 @@ export function useTaskFlow({ categories = [] as string[], onSwapped }: { catego
       setOpen(null);
       setReward({ ...data, kind: "task" });
       router.refresh();
+      window.dispatchEvent(new Event("gomii:coach"));
     },
     [router]
   );
