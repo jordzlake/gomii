@@ -1,5 +1,5 @@
 // gomii service worker: cache the shell, fonts and emoji; always revalidate pages.
-const CACHE = "gomii-v5";
+const CACHE = "gomii-v6";
 const PRECACHE = ["/offline.html", "/logo.svg", "/manifest.webmanifest", "/icons/wisp-192.png"];
 
 // Google Fonts and the Noto animated emoji never change at a given URL.
@@ -53,7 +53,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (/\.(png|svg|webp|woff2?)$/.test(url.pathname) || url.pathname.startsWith("/_next/static")) {
+  if (/\.(png|svg|webp|woff2?|mp3)$/.test(url.pathname) || url.pathname.startsWith("/_next/static")) {
     event.respondWith(cacheFirst(request));
     return;
   }

@@ -118,7 +118,7 @@ export function understand(raw: string, literal = false): Heard {
   let text = tidy(raw.replace(/[“”"]/g, "").replace(HELLO, ""));
   for (let i = 0; i < 2; i++) text = tidy(text.replace(THANKS, ""));
   if (text.length < 2 || /^(?:add|new|create|make|do|done|check|finish)(?: (?:a |an )?(?:new )?task)?$/i.test(text)) return { kind: "nothing" };
-  if (/^(?:cancel|never ?mind|stop|forget it|close|quit|exit|nothing|go away)$/i.test(text)) return { kind: "cancel" };
+  if (/^(?:cancel|never ?mind|stop|forget (?:it|that)|close|quit|exit|nothing(?: else)?|go away|no|nope|nah|no thanks?|no thank you|(?:good ?)?bye(?: bye)?|see you|that's (?:all|it|everything)|that is (?:all|it)|i'm (?:done|good|finished)|we're done|all done)$/i.test(text)) return { kind: "cancel" };
   if (/^(?:undo|undo that|remove that|delete that|take that back)$/i.test(text)) return { kind: "undo" };
   if (/\b(?:make|build|create|generate|give|plan|suggest)\b.*\b(?:me|my|new)\b.*\b(?:list|plan|tasks|routine for me|ideas)\b|^(?:suggest|recommend) (?:some )?(?:tasks|something)/i.test(text)) return { kind: "plan" };
   if (/^(?:what|show|list|read|which|how many)\b.*\b(?:left|to ?do|tasks?|today|remaining|open|due|next)\b/i.test(text)) return { kind: "list" };
@@ -188,6 +188,33 @@ export function readRepeat(raw: string): Repeat | null {
   if (/\byears?\b/.test(t)) return "yearly";
   if (/\b(?:once|one|1|never|no|nope|not|doesn't|don't|single|time)\b/.test(t)) return "once";
   return null;
+}
+
+const SMALL_TALK = new Set(
+  "like maybe let's lets let us say do it that this i i'd i'm think should be would want to just about probably make for please the a an on at once twice time times try every each and um uh yeah yes no nope number is was we can could will with of or so in few couple other second third one two three four five six seven eight nine ten day days week weeks weekend weekends month months year years daily weekly monthly yearly morning mornings evening evenings night nights afternoon afternoons weekday weekdays monday tuesday wednesday thursday friday saturday sunday mondays tuesdays wednesdays thursdays fridays saturdays sundays only single never repeat repeating repeats hmm oh okay ok sure me my hourly hour hours fortnightly annually nightly".split(" ")
+);
+
+export type Answer = { kind: "often"; repeat: Repeat } | { kind: "you" } | { kind: "other" } | { kind: "unclear" };
+
+/**
+ * What someone said after "how often?". It might be the answer, "you choose",
+ * or something else entirely, like the next task.
+ */
+export function readAnswer(raw: string): Answer {
+  const t = raw.toLowerCase().trim();
+  const h = understand(raw);
+  if (h.kind === "change" && h.to.repeat && !h.to.title && /^(?:it|that|this)$/i.test(h.what)) return { kind: "often", repeat: h.to.repeat };
+  if (h.kind === "cancel" && !/^(?:no|nope|nah)$/i.test(t)) return { kind: "other" };
+  if (["undo", "list", "plan", "remove", "edit"].includes(h.kind)) return { kind: "other" };
+  if (/\b(?:you (?:pick|choose|decide)|don't (?:know|mind|care)|not sure|no idea|whatever|whenever|up to you|surprise me)\b/.test(t)) return { kind: "you" };
+  const left = t.replace(/[^a-z0-9' ]/g, " ").split(/\s+/).filter((w) => w && !SMALL_TALK.has(w) && !/^\d+x?$/.test(w));
+  const repeat = readRepeat(raw);
+  // "Every day after dinner" is still an answer; "water the plants every day" isn't.
+  const aside = /\b(?:after|before|when|during|until|if|unless|around|between)\b/.test(t);
+  if (repeat && (left.length < 2 || aside)) return { kind: "often", repeat };
+  if (left.length >= 2 || (h.kind === "done" && h.sure)) return { kind: "other" };
+  if (/^(?:add|new task|remind me|also|and)\b/.test(t) && left.length) return { kind: "other" };
+  return { kind: "unclear" };
 }
 
 /** What "to weekly", "to harder" or "to read 20 pages" changes. */

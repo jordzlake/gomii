@@ -33,7 +33,7 @@ export function setSoundEnabled(on: boolean) {
 function audio(): Ctx | null {
   if (typeof window === "undefined") return null;
   if (ctx) {
-    if (ctx.a.state === "suspended") ctx.a.resume().catch(() => undefined);
+    if (ctx.a.state !== "running") ctx.a.resume().catch(() => undefined);
     return ctx;
   }
   const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -66,6 +66,11 @@ function audio(): Ctx | null {
 
   ctx = { a, master, verb };
   return ctx;
+}
+
+/** The shared audio output, woken up if the browser had paused it. */
+export function audioContext(): AudioContext | null {
+  return audio()?.a ?? null;
 }
 
 /** Call from the first user gesture so the browser lets audio play. */

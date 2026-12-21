@@ -1018,6 +1018,9 @@
 .vs-body:focus-visible { outline: 2px solid var(--special); outline-offset: 8px; }
 .vs-words { margin: 22px 0 0; min-height: 1.2em; max-width: 20ch; font-family: var(--display); font-weight: 400; font-size: clamp(27px, 7.5vw, 40px); line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; }
 .vs-line { margin: 12px 0 0; min-height: 1.4em; max-width: 34ch; font-size: 16px; font-weight: 600; color: var(--ink-2); text-wrap: balance; }
+.vs-ear { display: inline-flex; align-items: center; gap: 7px; min-height: 20px; margin-top: 6px; font-size: 13px; color: var(--ink-3); }
+.vs-ear:not(:empty)::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); }
+.vs-ear--open:not(:empty)::before { background: var(--good); }
 .vs-opts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; min-height: 44px; margin-top: 20px; max-width: 460px; }
 .vs-key { justify-self: center; }
 .vs-type { display: grid; grid-template-columns: 1fr auto; gap: 8px; width: min(440px, 100%); justify-self: center; }

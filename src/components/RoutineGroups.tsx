@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import TaskCard from "./TaskCard";
+import TaskList from "./TaskList";
 import { useTaskFlow } from "./useTaskFlow";
 import { burstFrom, reducedMotion } from "@/lib/fx";
 import type { ClientTask, Repeat } from "@/lib/taskMeta";
@@ -16,7 +17,7 @@ const GROUPS: { repeat: Repeat; label: string; done: string }[] = [
 ];
 const PER_ROW = 5;
 
-/** Your own tasks as diamond cards, one set for each rhythm. */
+/** Your own tasks by rhythm: daily ones as diamond cards like the daily draw, the rest as lists. */
 export default function RoutineGroups({ tasks, categories }: { tasks: ClientTask[]; categories: string[] }) {
   const flow = useTaskFlow({ categories });
   const groups = GROUPS.map((g) => ({
@@ -37,7 +38,7 @@ export default function RoutineGroups({ tasks, categories }: { tasks: ClientTask
               {g.tasks.filter((t) => t.done).length}/{g.tasks.length} {g.done}
             </span>
           </div>
-          <Lattice tasks={g.tasks} onOpen={flow.open} />
+          {g.repeat === "daily" ? <Lattice tasks={g.tasks} onOpen={flow.open} /> : <TaskList tasks={g.tasks} categories={categories} limit={8} />}
         </section>
       ))}
       {flow.ui}

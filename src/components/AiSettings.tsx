@@ -76,7 +76,7 @@ export default function AiSettings() {
             const next = !talks;
             setTalks(next);
             setVoiceOn(next);
-            if (next) speak("Hi! I'm Miimii.");
+            if (next) speak("hello");
             else sfx("close");
           }}
         >

@@ -1,11 +1,16 @@
 "use client";
 
-// Miimii's voice. Uses the voices built into the device, pitched up so it
-// sounds small and bright. Only used while you're talking to Miimii.
+// Miimii's voice: short recorded lines, all in one small sound file, so it
+// sounds the same on every device and works offline. Only used while you're
+// talking to Miimii.
 
-import { soundEnabled } from "./sound";
+import { LINES, type LineId } from "@/data/miimiiLines";
+import { audioContext, soundEnabled } from "./sound";
+
+export type { LineId };
 
 const KEY = "gomii-voice";
+const FILE = "/voice/miimii.mp3?v=1";
 
 export function voiceOn() {
   try {
@@ -24,66 +29,77 @@ export function setVoiceOn(on: boolean) {
   if (!on) hush();
 }
 
-const synth = () => (typeof window !== "undefined" && "speechSynthesis" in window ? window.speechSynthesis : null);
+let clip: Promise<AudioBuffer | null> | null = null;
+let playing: { src: AudioBufferSourceNode; gain: GainNode; end: () => void } | null = null;
+let turn = 0;
+const last: Partial<Record<LineId, number>> = {};
 
-// Light, young-sounding voices first; whatever English voice there is last.
-const LIKED = [/\bAna\b/i, /Google UK English Female/i, /Samantha/i, /Jenny|Aria|Sonia|Libby|Maisie/i, /Karen|Moira|Tessa|Fiona/i, /Google US English/i, /Zira|Hazel|Susan/i, /female/i];
-
-function choose() {
-  const all = (synth()?.getVoices() ?? []).filter((v) => /^en/i.test(v.lang));
-  for (const re of LIKED) {
-    const v = all.find((x) => re.test(x.name));
-    if (v) return v;
-  }
-  return all[0] ?? null;
-}
-
-/** Call from a tap, so phones allow speech later on. Also loads the voice list. */
+/** Fetches the lines ahead of time. Call from a tap, so phones allow sound. */
 export function wakeVoice() {
-  const s = synth();
-  if (!s) return;
-  s.getVoices();
-  if (!s.speaking && voiceOn() && soundEnabled()) {
-    const u = new SpeechSynthesisUtterance(" ");
-    u.volume = 0;
-    s.speak(u);
-  }
+  const a = audioContext();
+  if (!a) return Promise.resolve(null);
+  clip ??= fetch(FILE)
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("no voice file"))))
+    .then((b) => a.decodeAudioData(b))
+    .catch(() => {
+      clip = null; // try again next time
+      return null;
+    });
+  return clip;
 }
 
-let current = 0;
-
-/** Stops talking straight away. */
+/** Stops talking straight away, without a click. */
 export function hush() {
-  current++;
-  synth()?.cancel();
+  turn++;
+  const p = playing;
+  playing = null;
+  if (!p) return;
+  const now = p.gain.context.currentTime;
+  p.gain.gain.setTargetAtTime(0, now, 0.02);
+  try {
+    p.src.stop(now + 0.1);
+  } catch {
+    /* already over */
+  }
+  p.end();
+}
+
+/** Picks one way of saying it, never the same twice running. */
+export function pickLine(id: LineId): { text: string; at: number; long: number } {
+  const all = LINES[id] as [string, number, number][];
+  let i = Math.floor(Math.random() * all.length);
+  if (all.length > 1 && i === last[id]) i = (i + 1) % all.length;
+  last[id] = i;
+  const [text, at, long] = all[i];
+  return { text, at, long };
 }
 
 /** Says a line, then resolves. Resolves at once when the voice is off. */
-export function speak(text: string): Promise<void> {
-  const s = synth();
+export async function speak(line: LineId | ReturnType<typeof pickLine>): Promise<void> {
   hush();
-  if (!s || !voiceOn() || !soundEnabled()) return Promise.resolve();
-  const mine = current;
+  const mine = turn;
+  if (!voiceOn() || !soundEnabled()) return;
+  const l = typeof line === "string" ? pickLine(line) : line;
+  // On a slow connection, answer in writing rather than keep people waiting.
+  const buf = await Promise.race([wakeVoice(), new Promise<null>((r) => setTimeout(() => r(null), 900))]);
+  const a = audioContext();
+  if (!buf || !a || mine !== turn) return;
   return new Promise((resolve) => {
-    let ended = false;
+    const src = a.createBufferSource();
+    const gain = a.createGain();
+    src.buffer = buf;
+    src.connect(gain).connect(a.destination);
+    let over = false;
     const end = () => {
-      if (ended) return;
-      ended = true;
+      if (over) return;
+      over = true;
       clearTimeout(limit);
+      if (playing?.src === src) playing = null;
       resolve();
     };
-    const u = new SpeechSynthesisUtterance(text.replace(/[“”"✓✦+]/g, "").trim());
-    const v = choose();
-    if (v) u.voice = v;
-    u.lang = v?.lang ?? "en-US";
-    u.pitch = 1.65;
-    u.rate = 1.08;
-    u.volume = 0.9;
-    u.onend = end;
-    u.onerror = end;
-    // Some browsers never report the end, so don't wait forever.
-    const limit = setTimeout(end, 1500 + text.length * 90);
-    // Speaking right after a cancel is dropped by some browsers.
-    setTimeout(() => (mine === current ? s.speak(u) : end()), 40);
+    const limit = setTimeout(end, l.long * 1000 + 800);
+    src.onended = end;
+    playing = { src, gain, end };
+    src.start(0, l.at, l.long);
   });
 }

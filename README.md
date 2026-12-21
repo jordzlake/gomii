@@ -233,3 +233,11 @@ If the download fails, run `npm run ai:setup` again. Until then the app fetches 
 - The light by Miimii: pulsing grey while getting ready, green while listening, still grey while resting.
 - No particles on touch or under the pointer. Rewards, new tasks and ambient sparks are unchanged.
 - `VoiceDesk.tsx` is an empty leftover and can be deleted.
+
+## v2.18: one conversation, one microphone
+
+- **Conversation**: the microphone opens once and stays open while Miimii's screen is up. Answer, interrupt or say the next task at any time; say "that's all" to finish. Sentences are handled in order, and Miimii's own words are filtered out (`converse()` in `lib/speech.ts`).
+- **Phones** that close the microphone after each sentence reopen it only when something was actually said, or on a tap. "Hey Miimii" rests after a conversation there until the app is next opened.
+- **Voice**: 40 recorded lines in `public/voice/miimii.mp3` (Kokoro-82M, Apache 2.0), indexed by `data/miimiiLines.ts`. It says fixed lines; task names appear on screen.
+- **Screen stays on** while Miimii is listening (`useAwake.ts`). After a quiet minute the microphone and screen can rest.
+- **Your tasks**: daily ones are diamond cards; weekly, monthly, yearly and one-offs are lists.

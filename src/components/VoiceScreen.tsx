@@ -8,9 +8,10 @@ import Portal from "./Portal";
 import WispSprite, { type WispMood } from "./WispSprite";
 import { allocate, startAi, type Allocation } from "@/lib/ai/client";
 import { familiar } from "@/lib/ai/lexical";
-import { matchTasks, readRepeat, readYesNo, understand, type Change, type Match } from "@/lib/voice";
-import { holdWake, listenOnce, setWakeEnabled, speechSupported, wakeEnabled, type Listening } from "@/lib/speech";
-import { hush, speak } from "@/lib/speak";
+import { matchTasks, readAnswer, readYesNo, understand, type Change, type Match } from "@/lib/voice";
+import { converse, setWakeEnabled, speechSupported, wakeEnabled, type Conversation } from "@/lib/speech";
+import { hush, pickLine, speak, type LineId } from "@/lib/speak";
+import { useAwake } from "./useAwake";
 import { changeTask, removeTask } from "@/lib/taskActions";
 import { DIFFICULTY, type Difficulty } from "@/lib/stats";
 import type { ClientTask, Repeat } from "@/lib/taskMeta";
@@ -19,19 +20,24 @@ import { sfx } from "@/lib/sound";
 
 // Talking to Miimii. Just Miimii in the middle and the words you're saying.
 // Miimii answers out loud, assumes a sensible task from whatever it hears, and
-// only ever asks one thing: how often.
+// only ever asks one thing: how often. It's one ongoing conversation: the
+// microphone stays open, so you can answer, interrupt or add the next task at
+// any moment, until you say you're done.
 
 type Draft = { title: string; alloc: Allocation };
-type Option = { label: string; run: () => void };
+type Option = { label: string; run: () => void | Promise<void> };
 type Stage =
   | { k: "ready" }
   | { k: "repeat"; draft: Draft }
   /** A yes-or-no question. */
-  | { k: "yesno"; yes: () => void; no: () => void };
+  | { k: "yesno"; yes: () => void | Promise<void>; no: () => void | Promise<void> };
 
 const OFTEN: Record<Repeat, string> = { daily: "every day", weekly: "every week", monthly: "every month", yearly: "every year", once: "just once" };
 const HARDER: Difficulty[] = ["easy", "medium", "hard", "veryhard"];
 const WAKE_ASKED = "gomii-wake-asked";
+/** How long a question waits for an answer, and how long a quiet conversation stays open. */
+const ANSWER_WAIT = 14_000;
+const QUIET_FOR = 60_000;
 const any = (...lines: string[]) => lines[Math.floor(Math.random() * lines.length)];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -52,16 +58,17 @@ export default function VoiceScreen({
   const [words, setWords] = useState("");
   const [options, setOptions] = useState<Option[]>([]);
   const [mood, setMood] = useState<WispMood>("listen");
-  const [on, setOn] = useState(false);
-  /** The microphone takes a moment to open. */
-  const [ready, setReady] = useState(false);
+  const [ear, setEar] = useState<"opening" | "open" | "closed">("closed");
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState("");
   const stage = useRef<Stage>({ k: "ready" });
   const misses = useRef(0);
-  /** Something was heard since the microphone opened. */
-  const got = useRef(false);
-  const ear = useRef<Listening | null>(null);
+  const chat = useRef<Conversation | null>(null);
+  const earNow = useRef(ear);
+  /** Sentences are dealt with one at a time, in order. */
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const lastSaid = useRef(Date.now());
+  const asked = useRef(0);
   const alive = useRef(true);
   const turn = useRef(0);
   const board = useRef<Promise<ClientTask[]> | null>(null);
@@ -70,6 +77,8 @@ export default function VoiceScreen({
   const undo = useRef<(() => Promise<unknown>) | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLButtonElement>(null);
+
+  useAwake(ear !== "closed" || mood === "talk");
 
   const load = useCallback((fresh = false) => {
     if (!board.current || fresh)
@@ -82,92 +91,103 @@ export default function VoiceScreen({
 
   // ------------------------------------------------------- Talking & listening
 
-  /** Miimii says something, then (if it asked something) listens for the answer. */
-  async function say(text: string, o: { then?: "listen" | "close" | "stay"; options?: Option[]; act?: WispMood; keepWords?: boolean; show?: string } = {}) {
+  /**
+   * Miimii says one of the recorded lines. `show` is what's written, which can
+   * name the task. Never waited for: you can talk over it.
+   */
+  function say(id: LineId, o: { show?: string; options?: Option[]; act?: WispMood; keepWords?: boolean; then?: "close" } = {}) {
     const mine = ++turn.current;
-    ear.current?.cancel();
-    setLine(o.show ?? text);
+    const l = pickLine(id);
+    setLine(o.show ?? l.text);
     setOptions(o.options ?? []);
     if (!o.keepWords) setWords("");
-    if (o.act) {
-      setMood(o.act);
-      await wait(reducedMotion() ? 0 : 420);
-      if (mine !== turn.current) return;
-    }
-    setMood("talk");
-    const [spoken] = await Promise.all([speak(text), wait(Math.min(1400, 500 + text.length * 18))]);
-    void spoken;
-    if (!alive.current || mine !== turn.current) return;
-    setMood("idle");
-    if (o.then === "listen") listen(stage.current.k === "ready" ? "task" : "answer");
-    if (o.then === "close") {
-      // Time to read it, and to tap Undo.
-      await wait(o.options && o.options.length > 1 ? 5000 : o.options?.length ? 2200 : 900);
-      if (alive.current && mine === turn.current) onClose();
-    }
+    asked.current = stage.current.k === "ready" ? 0 : Date.now();
+    chat.current?.pause(stage.current.k === "ready" ? 2_800 : 1_700);
+    chat.current?.speaking(l.text, (o.act ? 350 : 0) + l.long * 1000); // from now on, her own words are ignored
+    (async () => {
+      if (o.act) {
+        setMood(o.act);
+        await wait(reducedMotion() ? 0 : 350);
+      }
+      if (!alive.current || mine !== turn.current) return;
+      setMood("talk");
+      await Promise.all([speak(l), wait(600)]);
+      if (mine !== turn.current && alive.current) return; // the next line has taken over
+      chat.current?.speaking(null);
+      if (!alive.current) return;
+      if (stage.current.k !== "ready") asked.current = Date.now();
+      rest();
+      if (o.then === "close") {
+        await wait(700);
+        if (alive.current && mine === turn.current) onClose();
+      }
+    })();
   }
 
-  function listen(kind: "task" | "answer" = "task") {
-    if (!alive.current) return;
+  const rest = () => setMood(earNow.current === "open" ? "listen" : "idle");
+
+  /** Stop Miimii mid-sentence: you're talking. */
+  function interrupt() {
+    turn.current++;
+    hush();
+    chat.current?.speaking(null);
+  }
+
+  function open() {
     if (!speechSupported()) {
       setTyping(true);
       return;
     }
-    const mine = ++turn.current;
-    hush();
-    ear.current?.cancel();
-    // While asking "how often?", the task stays on screen.
-    if (stage.current.k !== "repeat") setWords("");
-    setOn(true);
-    setReady(false);
-    got.current = false;
-    setMood("idle");
-    ear.current = listenOnce({
-      patience: 14_000,
-      pause: kind === "task" ? 2_800 : 1_800,
-      onOpen: () => {
-        if (mine !== turn.current) return;
-        setReady(true);
-        setMood("listen");
+    lastSaid.current = Date.now();
+    chat.current ??= converse({
+      onState: (e) => {
+        if (!alive.current) return;
+        earNow.current = e;
+        setEar(e);
+        if (e === "open") setMood((m) => (m === "talk" ? m : "listen"));
+        if (e === "closed") setMood((m) => (m === "listen" ? "idle" : m));
       },
       onInterim: (t) => {
-        if (mine !== turn.current) return;
-        got.current = true;
+        if (!alive.current) return;
+        lastSaid.current = Date.now();
+        asked.current = 0; // they're answering
+        interrupt();
         setMood("listen");
-        if (stage.current.k === "repeat") setLine(`“${t}”`);
-        else setWords(t);
+        if (stage.current.k === "ready") setWords(t);
+        else setLine(`“${t}”`);
       },
-      onHeard: (alts) => {
-        setOn(false);
-        if (!alive.current || mine !== turn.current) return;
-        if (stage.current.k !== "repeat") setWords(alts[0]);
-        hear.current(alts);
+      onHeard: (alts) => take(alts),
+      onBlocked: (why) => {
+        if (!alive.current) return;
+        setTyping(true);
+        say(why, { act: "shake", keepWords: true });
       },
-      onEnd: (why) => {
-        setOn(false);
-        if (!alive.current || mine !== turn.current) return;
-        if (why === "blocked" || why === "offline") {
-          setTyping(true);
-          say(why === "blocked" ? "I can't hear you. Allow the microphone, or type it here." : "I need a connection to hear you. You can type it here.", { act: "shake", then: "stay" });
-        } else if (why === "silent") quiet();
-      },
+    });
+    chat.current.pause(stage.current.k === "ready" ? 2_800 : 1_700);
+    chat.current.open();
+  }
+
+  /** Lines up a sentence, so talking quickly never loses anything. */
+  function take(alts: string[]) {
+    lastSaid.current = Date.now();
+    asked.current = 0;
+    queue.current = queue.current.then(() => (alive.current ? hear.current(alts) : undefined)).catch(() => {
+      if (alive.current) say("failed", { act: "shake", keepWords: true });
     });
   }
 
-  /** Nothing was said. */
-  function quiet() {
-    const s = stage.current;
-    if (s.k === "repeat") return unsure(s.draft);
-    // Never reopens the microphone by itself: one tap starts it again.
-    stage.current = { k: "ready" };
-    say(any("Tap me when you're ready.", "I'm here. Tap me to talk."), { act: "wave", then: "stay" });
+  /** The same line-up, for things tapped rather than said. */
+  function press(run: () => void | Promise<void>) {
+    interrupt();
+    asked.current = 0;
+    setOptions([]);
+    queue.current = queue.current.then(run).catch(() => undefined);
   }
 
   // ------------------------------------------------------------- Understanding
 
-  const hear = useRef<(alts: string[]) => void>(() => undefined);
+  const hear = useRef<(alts: string[]) => Promise<void>>(async () => undefined);
   hear.current = async (alts) => {
-    const mine = ++turn.current;
     const s = stage.current;
     setMood("think");
     setOptions([]);
@@ -178,28 +198,27 @@ export default function VoiceScreen({
       if (y !== null) return y ? s.yes() : s.no();
     }
     if (s.k === "repeat") {
-      for (const a of alts) {
-        const r = readRepeat(a);
-        if (r) return save(s.draft, r);
-      }
-      const n = understand(alts[0]);
-      if (n.kind === "cancel") {
-        stage.current = { k: "ready" };
-        return say(any("Okay, forgotten.", "No problem."), { act: "nod", then: "close" });
-      }
-      // A clear new request wins over the question.
-      if (n.kind === "add" || n.kind === "nothing") return unsure(s.draft);
+      const all = alts.map(readAnswer);
+      const a = all[0].kind === "other" ? all[0] : all.find((x) => x.kind === "often") ?? all[0];
+      if (a.kind === "often") return save(s.draft, a.repeat);
+      if (a.kind === "you") return save(s.draft, s.draft.alloc.repeat, "guessed");
+      if (a.kind === "unclear") return unsure(s.draft);
+      // Moved on without answering. "Never mind" drops the task; anything else keeps it.
       stage.current = { k: "ready" };
+      const n = understand(alts[0]).kind;
+      if (n === "cancel" || n === "undo") return say("okay", { act: "nod" });
+      await save(s.draft, s.draft.alloc.repeat, "quietly");
     }
 
     const tasks = await load();
-    if (!alive.current || mine !== turn.current) return;
+    if (!alive.current) return;
     const text = best(alts, tasks);
+    if (stage.current.k === "ready") setWords(text);
     const h = understand(text);
 
     switch (h.kind) {
       case "cancel":
-        return say(any("Okay!", "See you soon."), { act: "wave", then: "close" });
+        return say("bye", { act: "wave", then: "close" });
       case "undo":
         return takeBack();
       case "plan":
@@ -208,25 +227,19 @@ export default function VoiceScreen({
         return;
       case "list": {
         const open = tasks.filter((t) => t.available && (t.custom || t.inDraw));
-        if (!open.length) return say("Nothing left. You've done it all!", { act: "dance", then: "close" });
-        const names = open.slice(0, 3).map((t) => t.title);
-        return say(`You have ${open.length} left. ${open.length > 1 ? "First up" : "It's"}: ${names.join(", ")}.`, {
-          then: "listen",
-          options: open.slice(0, 4).map((t) => ({ label: t.title, run: () => finish(t) })),
-        });
+        if (!open.length) return say("allDone", { act: "dance" });
+        return say("left", { options: open.slice(0, 6).map((t) => ({ label: t.title, run: () => finish(t) })) });
       }
       case "nothing":
-        misses.current++;
-        if (misses.current > 2) return say("Let's try that again later.", { act: "shake", then: "close" });
-        return say(any("Sorry, say that once more?", "I missed that. One more time?"), { act: "shake", then: "listen" });
+        return say("again", { act: "shake" });
       case "remove": {
         const m = find(h.what, tasks);
         if (m) return drop(m.task);
         // "Remove the stains from the sofa" is a job, not a command.
         if (h.what.split(" ").length > 2 || !/^(?:delete|remove)/i.test(h.whole)) return begin(h.whole);
-        return say(`I can't find ${h.what}. Which one should I remove?`, {
+        return say("whichOne", {
+          show: `I can't find “${h.what}”. Which one?`,
           act: "shake",
-          then: "listen",
           options: tasks.filter((t) => t.custom).slice(0, 4).map((t) => ({ label: t.title, run: () => drop(t) })),
         });
       }
@@ -246,13 +259,13 @@ export default function VoiceScreen({
         const [a] = all.filter((m) => m.task.available);
         if (a && a.score >= (h.sure ? 0.58 : 0.62)) return finish(a.task);
         const gone = all.find((m) => !m.task.available && m.score >= 0.62);
-        if (gone) return say(`${gone.task.title} is already done. Nice work!`, { act: "love", then: "close" });
-        if (a && h.sure && a.score >= 0.45) return ask(`Did you mean ${a.task.title}?`, () => finish(a.task), () => begin(h.whole));
+        if (gone) return say("already", { show: `“${gone.task.title}” is already done. Nice work!`, act: "love" });
+        if (a && h.sure && a.score >= 0.45) return ask("didYouMean", `Did you mean “${a.task.title}”?`, () => finish(a.task), () => begin(h.whole));
         return begin(h.whole);
       }
       case "add": {
         const twin = h.bare ? matchTasks(h.title, tasks.filter((t) => (t.custom || t.inDraw) && t.available))[0] : null;
-        if (twin && twin.score >= 0.9) return ask(`${twin.task.title} is already on your list. Did you do it?`, () => finish(twin.task), () => begin(h.title, h.repeat));
+        if (twin && twin.score >= 0.9) return ask("didYou", `“${twin.task.title}” is already on your list. Did you do it?`, () => finish(twin.task), () => begin(h.title, h.repeat));
         return begin(h.title, h.repeat);
       }
     }
@@ -275,33 +288,32 @@ export default function VoiceScreen({
     return rest && rest.score >= 0.7 ? rest : null;
   }
 
-  function ask(text: string, yes: () => void, no: () => void) {
+  function ask(id: LineId, show: string, yes: () => void, no: () => void) {
     stage.current = { k: "yesno", yes, no };
-    const pick = (f: () => void) => () => {
+    const pick = (f: () => void | Promise<void>) => () => {
       stage.current = { k: "ready" };
-      f();
+      return f();
     };
-    say(text, { then: "listen", options: [{ label: "Yes", run: pick(yes) }, { label: "No", run: pick(no) }] });
+    say(id, { show, options: [{ label: "Yes", run: pick(yes) }, { label: "No", run: pick(no) }] });
   }
 
   // ------------------------------------------------------------------- Actions
 
   /** Whatever was said becomes a task. The only question is how often. */
   async function begin(title: string, repeat: Repeat | null = null) {
-    const mine = turn.current;
     const u = repeat ? null : understand(title, true);
     const name = u?.kind === "add" ? u.title : title.charAt(0).toUpperCase() + title.slice(1);
     const often = repeat ?? (u?.kind === "add" ? u.repeat : null);
     const alloc: Allocation = (await allocate(name).catch(() => null)) ?? {
       stats: ["SKI"], weights: { SKI: 1 }, difficulty: "medium", repeat: "daily", category: "Custom", icon: "sparkles", basedOn: [], confidence: 0, source: "basic",
     };
-    if (!alive.current || mine !== turn.current) return;
+    if (!alive.current) return;
     misses.current = 0;
     const draft = { title: name, alloc };
     setWords(name);
     if (often) return save(draft, often);
     stage.current = { k: "repeat", draft };
-    say(any(`${name}. How often?`, `${name}! How often should we do it?`, `Ooh, ${name}. How often?`), { act: "nod", then: "listen", keepWords: true, show: "How often?", options: often_(draft) });
+    say("often", { act: "nod", keepWords: true, options: often_(draft) });
   }
 
   const often_ = (draft: Draft): Option[] =>
@@ -309,14 +321,13 @@ export default function VoiceScreen({
 
   /** No clear answer to "how often": ask once more, then go with the likeliest. */
   function unsure(draft: Draft) {
-    if (misses.current++ < 1) return say("Every day, every week, every month, or just once?", { act: "peek", then: "listen", keepWords: true, options: often_(draft) });
-    return save(draft, draft.alloc.repeat, true);
+    if (misses.current++ < 1) return say("oftenAgain", { act: "peek", keepWords: true, options: often_(draft) });
+    return save(draft, draft.alloc.repeat, "guessed");
   }
 
-  async function save(draft: Draft, repeat: Repeat, guessed = false) {
-    const mine = ++turn.current;
+  /** `guessed`: Miimii chose how often. `quietly`: the same, but you're already on to something else. */
+  async function save(draft: Draft, repeat: Repeat, how?: "guessed" | "quietly") {
     stage.current = { k: "ready" };
-    ear.current?.cancel();
     setMood("think");
     const res = await fetch("/api/tasks", {
       method: "POST",
@@ -324,26 +335,24 @@ export default function VoiceScreen({
       body: JSON.stringify({ title: draft.title, category: draft.alloc.category, difficulty: draft.alloc.difficulty, repeat, icon: draft.alloc.icon, statKeys: draft.alloc.stats }),
     }).catch(() => null);
     const data = await res?.json().catch(() => null);
-    if (!alive.current || mine !== turn.current) return;
     if (!res?.ok) {
       sfx("error");
-      return say("I couldn't save that. Try again in a moment.", { act: "shake", then: "stay" });
+      return say("failed", { show: data?.error, act: "shake" });
     }
     misses.current = 0;
     const key = data.key as string;
     undo.current = () => fetch(`/api/tasks?key=${encodeURIComponent(key)}`, { method: "DELETE" });
-    setWords(draft.title);
     changed();
-    load(true).then((l) => {
-      it.current = l.find((t) => t.key === key) ?? null;
-    });
+    it.current = (await load(true)).find((t) => t.key === key) ?? null;
+    if (!alive.current) return;
+    if (how === "quietly") return sfx("coin");
+    setWords(draft.title);
     celebrate("coin");
-    const offer = wakeOffer();
-    say(guessed ? `Added! I'll go with ${OFTEN[repeat]}. Tell me if that's wrong.` : any(`Added, ${OFTEN[repeat]}. You've got this!`, `Done! ${cap(OFTEN[repeat])}.`, `Got it, ${OFTEN[repeat]}. Go you!`), {
+    say(how ? "guessed" : "added", {
+      show: how ? `Added, ${OFTEN[repeat]}. Tell me if that's wrong.` : `Added, ${OFTEN[repeat]}. Anything else?`,
       act: any("happy", "spin", "dance") as WispMood,
       keepWords: true,
-      options: [{ label: "Undo", run: takeBack }, ...offer],
-      then: guessed ? "listen" : "close",
+      options: [{ label: "Undo", run: takeBack }, ...wakeOffer()],
     });
   }
 
@@ -362,47 +371,44 @@ export default function VoiceScreen({
     const r = await changeTask(t, patch);
     if (!r.ok) {
       sfx("error");
-      return say(r.error ?? "I couldn't change that.", { act: "shake", then: "stay" });
+      return say("failed", { show: r.error, act: "shake" });
     }
     undo.current = r.undo ?? null;
     changed();
-    load(true).then((l) => {
-      it.current = l.find((x) => x.key === r.key) ?? null;
-    });
+    it.current = (await load(true)).find((x) => x.key === r.key) ?? null;
     celebrate("select");
     setWords(to.title ?? t.title);
     const what = to.title ? `It's now ${to.title}` : to.repeat ? `${t.title} is now ${OFTEN[to.repeat]}` : `${t.title} is now ${DIFFICULTY[patch.difficulty!].label.toLowerCase()}`;
-    say(`${what}.`, { act: "nod", keepWords: true, then: "close", options: [{ label: "Undo", run: takeBack }] });
+    say("changed", { show: `${what}.`, act: "nod", keepWords: true, options: [{ label: "Undo", run: takeBack }] });
   }
 
   async function drop(t: ClientTask) {
     const r = await removeTask(t);
     if (!r.ok) {
       sfx("error");
-      return say(r.error ?? "I couldn't remove that.", { act: "shake", then: "stay" });
+      return say("failed", { show: r.error, act: "shake" });
     }
     undo.current = r.undo ?? null;
     changed();
-    load(true);
+    await load(true);
     sfx("close");
     setWords(t.title);
-    say(any(`Removed ${t.title}.`, `${t.title} is gone.`), { act: "wave", keepWords: true, then: "close", options: [{ label: "Undo", run: takeBack }] });
+    say("removed", { act: "wave", keepWords: true, options: [{ label: "Undo", run: takeBack }] });
   }
 
   async function takeBack() {
     const u = undo.current;
-    if (!u) return say("There's nothing to undo.", { act: "shake", then: "close" });
+    if (!u) return say("nothingToUndo", { act: "shake" });
     undo.current = null;
     await u();
     changed();
-    load(true);
-    say(any("Undone.", "Back how it was."), { act: "spin", then: "close" });
+    await load(true);
+    say("undone", { act: "spin" });
   }
 
   function finish(t: ClientTask) {
-    ear.current?.cancel();
-    turn.current++;
-    speak(any("Yes! You did it!", "Amazing work!", "So proud of you!", "Woohoo!"));
+    interrupt();
+    speak("finished");
     onDone(t);
     onClose();
   }
@@ -428,14 +434,13 @@ export default function VoiceScreen({
     } catch {
       return [];
     }
-    return [{ label: "Turn on “Hey Miimii”", run: () => { setWakeEnabled(true); say("Now just say, Hey Miimii, any time gomii is open.", { act: "love", then: "close" }); } }];
+    return [{ label: "Turn on “Hey Miimii”", run: () => { setWakeEnabled(true); say("wakeOn", { act: "love" }); } }];
   }
 
   // -------------------------------------------------------------------- Set-up
 
   useEffect(() => {
     alive.current = true;
-    const wake = holdWake();
     let first: ReturnType<typeof setTimeout> | undefined;
     startAi();
     load();
@@ -443,19 +448,38 @@ export default function VoiceScreen({
       gsap.fromTo(root.current, { opacity: 0 }, { opacity: 1, duration: 0.2 });
       if (body.current) gsap.fromTo(body.current, { y: 160, scale: 0.4 }, { y: 0, scale: 1, duration: 0.55, ease: "back.out(1.7)", clearProps: "transform" });
     }
-    if (start.mode === "say" && start.text) {
-      setWords(start.text);
-      hear.current([start.text]);
-    } else {
-      setMood("wave");
-      first = setTimeout(() => listen(), 500); // arrive, then open the microphone, once
-    }
+    setMood("wave");
+    // Arrive first, then open the microphone, once.
+    first = setTimeout(() => {
+      open();
+      if (start.mode === "say" && start.text) take([start.text]);
+    }, 450);
+
+    const clock = setInterval(() => {
+      const now = Date.now();
+      const s = stage.current;
+      // No answer to "how often?": ask once more, then pick.
+      if (s.k === "repeat" && asked.current && now - asked.current > ANSWER_WAIT) {
+        asked.current = 0;
+        press(() => unsure(s.draft));
+      }
+      // Quiet for a minute: let the microphone, and the screen, rest.
+      if (now - lastSaid.current > QUIET_FOR && chat.current && s.k === "ready") {
+        chat.current.end();
+        chat.current = null;
+        earNow.current = "closed";
+        setEar("closed");
+        say("tapMe", { act: "wave" });
+      }
+    }, 1000);
+
     return () => {
       clearTimeout(first);
-      wake.release();
+      clearInterval(clock);
       alive.current = false;
       turn.current++;
-      ear.current?.cancel();
+      chat.current?.end();
+      chat.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -473,26 +497,29 @@ export default function VoiceScreen({
     onClose();
   }
 
-  /** Tapping Miimii: done talking, or start again. */
+  /** Tapping Miimii: done talking, be quiet, or start listening again. */
   function tap() {
-    if (on) {
-      if (got.current) ear.current?.finish();
-      return;
+    interrupt();
+    if (earNow.current === "closed") {
+      if (stage.current.k === "ready") setLine("");
+      open();
+    } else {
+      chat.current?.flush();
+      rest();
     }
-    if (stage.current.k === "ready") setLine("");
-    listen(stage.current.k === "ready" ? "task" : "answer");
   }
 
   function send(e: React.FormEvent) {
     e.preventDefault();
     const t = typed.trim();
     if (!t) return;
-    turn.current++;
-    ear.current?.cancel();
+    interrupt();
     setTyped("");
-    if (stage.current.k !== "repeat") setWords(t);
-    hear.current([t]);
+    if (stage.current.k === "ready") setWords(t);
+    take([t]);
   }
+
+  const status = ear === "open" ? "I'm listening" : ear === "opening" ? "One moment…" : speechSupported() ? "Tap me to talk" : "";
 
   return (
     <Portal>
@@ -502,24 +529,19 @@ export default function VoiceScreen({
         </button>
 
         <div className="vs-mid">
-          <button className="vs-body" ref={body} onClick={tap} aria-label={on ? "I'm done talking" : "Talk"} data-sfx="none">
+          <button className="vs-body" ref={body} onClick={tap} aria-label={ear === "open" ? "I'm done talking" : "Talk"} data-sfx="none">
             <WispSprite mood={mood} size={210} />
           </button>
-          <p className="vs-words">{words || (on ? "\u00a0" : "")}</p>
-          <p className="vs-line" aria-live="polite">{line || (on ? (ready ? "I'm listening" : "One moment…") : "")}</p>
+          <p className="vs-words">{words || "\u00a0"}</p>
+          <p className="vs-line" aria-live="polite">{line || status}</p>
+          <span className={`vs-ear vs-ear--${ear}`}>{line ? status : ""}</span>
           <div className="vs-opts">
             {options.map((o, i) => (
               <button
                 key={`${i}:${o.label}`}
                 className="voice-opt"
                 data-sfx="select"
-                onClick={() => {
-                  turn.current++;
-                  ear.current?.cancel();
-                  hush();
-                  setOptions([]);
-                  o.run();
-                }}
+                onClick={() => press(o.run)}
               >
                 {o.label}
               </button>
@@ -529,7 +551,7 @@ export default function VoiceScreen({
 
         {typing ? (
           <form className="vs-type" onSubmit={send}>
-            <input className="input" value={typed} autoFocus onChange={(e) => setTyped(e.target.value)} onFocus={() => { if (on) { turn.current++; ear.current?.cancel(); setOn(false); setMood("idle"); } }} placeholder="Type to Miimii" aria-label="Type to Miimii" />
+            <input className="input" value={typed} autoFocus onChange={(e) => setTyped(e.target.value)} placeholder="Type to Miimii" aria-label="Type to Miimii" />
             <button className="btn btn--sm" disabled={!typed.trim()}>Send</button>
           </form>
         ) : (
@@ -538,8 +560,4 @@ export default function VoiceScreen({
       </div>
     </Portal>
   );
-}
-
-function cap(s: string) {
-  return s.charAt(0).toUpperCase() + s.slice(1);
 }
