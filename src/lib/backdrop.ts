@@ -73,13 +73,13 @@ function diamond(
   };
 
   trace(r);
-  g.fillStyle = `rgba(${rgb},${Math.min(1, (opts.fill ?? 0.055) * k)})`;
+  g.fillStyle = `rgba(${rgb},${Math.min(1, (opts.fill ?? 0.032) * k)})`;
   g.fill();
-  g.strokeStyle = `rgba(${rgb},${Math.min(1, (opts.line ?? 0.18) * k)})`;
+  g.strokeStyle = `rgba(${rgb},${Math.min(1, (opts.line ?? 0.11) * k)})`;
   g.stroke();
   if (r > 18) {
     trace(r * 0.69);
-    g.strokeStyle = `rgba(${rgb},${Math.min(1, (opts.line ?? 0.2) * 0.5 * k)})`;
+    g.strokeStyle = `rgba(${rgb},${Math.min(1, (opts.line ?? 0.11) * 0.5 * k)})`;
     g.stroke();
   }
 }
@@ -93,7 +93,7 @@ const SCENE: Record<SceneName, Scene> = {
   // Large diamonds scattered at random, each floating on its own slow path.
   drifters: {
     make: (rng) =>
-      Array.from({ length: 4 }, () => ({
+      Array.from({ length: 3 }, () => ({
         x: rng() * 1.2 - 0.1,
         y: rng() * 1.2 - 0.1,
         r: 0.09 + Math.pow(rng(), 1.4) * 0.24,
@@ -177,8 +177,8 @@ const SCENE: Record<SceneName, Scene> = {
   echo: {
     make: (rng) => ({ a: 7000 + rng() * 5000, b: 9000 + rng() * 6000, p1: rng() * 100, p2: rng() * 100, tone: Math.floor(rng() * 4) }),
     draw(g, e, s: { a: number; b: number; p1: number; p2: number; tone: number }) {
-      const L = 6;
-      const PERIOD = 36000;
+      const L = 4;
+      const PERIOD = 40000;
       for (let i = L - 1; i >= 0; i--) {
         const life = (e.t / PERIOD + i / L) % 1;
         const when = e.t - life * PERIOD * 0.5; // older, bigger layers follow where the centre used to be
@@ -186,7 +186,7 @@ const SCENE: Record<SceneName, Scene> = {
         const cy = (0.38 + 0.24 * Math.sin(when / s.b + s.p2)) * e.h + e.py * 24 - e.scroll * 0.05;
         const r = e.S * (0.02 + 0.9 * Math.pow(life, 1.7));
         const shade = Math.pow(Math.sin(life * Math.PI), 1.3) * 0.65;
-        diamond(g, e, cx, cy, r, Math.sin(when / 6000) * 0.22, (s.tone + i) % 4, shade, { fill: 0.03 });
+        diamond(g, e, cx, cy, r, Math.sin(when / 6000) * 0.22, (s.tone + i) % 4, shade, { fill: 0.02 });
       }
     },
   },
@@ -266,6 +266,9 @@ const SCENE: Record<SceneName, Scene> = {
   },
 };
 
+/** Scenes run on a slowed clock: 0.3 = under a third of their natural pace. */
+const SPEED = 0.3;
+
 export type BackdropOptions = { dark?: boolean; scene?: SceneName; intensity?: number };
 export type Backdrop = { setScene: (s: SceneName) => void; stop: () => void };
 
@@ -316,7 +319,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, opts: BackdropOptions =
       g.translate(w / 2, h / 2);
       g.scale(zoom, zoom);
       g.translate(-w / 2, -h / 2);
-      SCENE[live.name].draw(g, { w, h, S: Math.max(w, h), t, px, py, scroll, fade: fade * intensity, dark }, live.state as never);
+      SCENE[live.name].draw(g, { w, h, S: Math.max(w, h), t: t * SPEED, px, py, scroll, fade: fade * intensity, dark }, live.state as never);
       g.restore();
     };
     if (prev && mix < 1) run(prev, 1 - ease, 1 + ease * 0.08);
