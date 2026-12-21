@@ -760,3 +760,9 @@
   .dia--tint { --fill: color-mix(in srgb, var(--tint) 16%, var(--paper)); }
   .goal--done { background: color-mix(in srgb, var(--good) 10%, var(--paper)); }
 }
+
+/* ------------------------------------------------------------ Danger zone */
+.danger { display: grid; gap: 0; padding: 4px 16px; border-color: color-mix(in srgb, var(--hard) 35%, var(--line)); }
+.danger-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 0; flex-wrap: wrap; }
+.danger-row + .danger-row { border-top: 1px solid var(--line); }
+.danger-btn { color: var(--hard); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--hard) 45%, var(--line)); }
