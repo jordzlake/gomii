@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { settleMissed } from "./penalty";
 import { SignJWT, jwtVerify } from "jose";
 import { ObjectId } from "mongodb";
 import { getDb } from "./db";
@@ -25,8 +26,16 @@ export type UserDoc = {
   friendsSeenAt: Date | null;
   /** Today's dealt cards. Rebuilt the first time the player opens the app each day. */
   draw?: DrawState | null;
+  /** Web Push subscriptions, one per device that turned reminders on. */
+  pushSubs?: PushSub[];
+  /** The player's IANA time zone, so reminders arrive at local times. */
+  tz?: string;
+  /** Last local day each reminder slot was sent, e.g. { morning: "2026-12-21" }. */
+  notified?: Record<string, string>;
   createdAt: Date;
 };
+
+export type PushSub = { endpoint: string; keys: { p256dh: string; auth: string }; expirationTime?: number | null };
 
 export type DrawState = {
   day: string;
@@ -93,6 +102,8 @@ export function toSessionUser(doc: UserDoc): SessionUser {
 export async function currentUser(): Promise<SessionUser | null> {
   const id = await getUserId();
   if (!id) return null;
+  // Charge any missed routines before anything reads the player's stats.
+  await settleMissed(id).catch(() => undefined);
   const db = await getDb();
   const doc = await db.collection<UserDoc>("users").findOne({ _id: new ObjectId(id) });
   return doc ? toSessionUser(doc) : null;

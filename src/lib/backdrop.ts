@@ -40,7 +40,7 @@ type Env = {
 
 // Pale shades of the gomii gray: blue-gray, violet-gray, slate.
 const TONES_LIGHT = ["138,141,170", "150,142,184", "128,146,176", "160,163,186"];
-const TONES_DARK = ["255,255,255", "214,220,255", "232,222,255", "220,240,255"];
+const TONES_DARK = ["200,204,235", "178,186,235", "205,192,240", "185,210,235"];
 
 /** One diamond: a very light fill, a thin outline and a fainter inset outline. */
 function diamond(
@@ -93,10 +93,10 @@ const SCENE: Record<SceneName, Scene> = {
   // Large diamonds scattered at random, each floating on its own slow path.
   drifters: {
     make: (rng) =>
-      Array.from({ length: 11 }, () => ({
+      Array.from({ length: 4 }, () => ({
         x: rng() * 1.2 - 0.1,
         y: rng() * 1.2 - 0.1,
-        r: 0.07 + Math.pow(rng(), 1.6) * 0.26,
+        r: 0.09 + Math.pow(rng(), 1.4) * 0.24,
         ph: rng() * 100,
         sp: 0.00005 + rng() * 0.00009,
         tone: Math.floor(rng() * 4),
@@ -120,10 +120,10 @@ const SCENE: Record<SceneName, Scene> = {
   bloom: {
     make: (rng) => ({
       seed: Math.floor(rng() * 1e9),
-      seeds: Array.from({ length: 4 }, () => ({
+      seeds: Array.from({ length: 2 }, () => ({
         x: 0.1 + rng() * 0.8,
         y: 0.05 + rng() * 0.8,
-        period: 2600 + rng() * 3200,
+        period: 7000 + rng() * 5000,
         off: rng() * 5000,
         ph: rng() * 100,
       })),
@@ -152,7 +152,7 @@ const SCENE: Record<SceneName, Scene> = {
   // Diamonds of every size rising slowly, like bubbles, at their own pace.
   cascade: {
     make: (rng) =>
-      Array.from({ length: 13 }, () => ({
+      Array.from({ length: 5 }, () => ({
         x: rng(),
         y: rng() * 1.8 - 0.4,
         r: 0.05 + Math.pow(rng(), 1.8) * 0.2,
@@ -177,8 +177,8 @@ const SCENE: Record<SceneName, Scene> = {
   echo: {
     make: (rng) => ({ a: 7000 + rng() * 5000, b: 9000 + rng() * 6000, p1: rng() * 100, p2: rng() * 100, tone: Math.floor(rng() * 4) }),
     draw(g, e, s: { a: number; b: number; p1: number; p2: number; tone: number }) {
-      const L = 16;
-      const PERIOD = 34000;
+      const L = 6;
+      const PERIOD = 36000;
       for (let i = L - 1; i >= 0; i--) {
         const life = (e.t / PERIOD + i / L) % 1;
         const when = e.t - life * PERIOD * 0.5; // older, bigger layers follow where the centre used to be
@@ -196,7 +196,7 @@ const SCENE: Record<SceneName, Scene> = {
     make: (rng) => ({
       cx: 0.3 + rng() * 0.4,
       cy: 0.25 + rng() * 0.35,
-      items: Array.from({ length: 8 }, () => ({
+      items: Array.from({ length: 4 }, () => ({
         ang: rng() * Math.PI * 2,
         dist: 0.05 + rng() * 0.22,
         r: 0.12 + rng() * 0.22,
@@ -223,7 +223,7 @@ const SCENE: Record<SceneName, Scene> = {
   // A few enormous diamonds half off the screen, with smaller ones circling them.
   giants: {
     make: (rng) => {
-      const giants = Array.from({ length: 3 + Math.floor(rng() * 2) }, () => ({
+      const giants = Array.from({ length: 2 }, () => ({
         x: rng() < 0.5 ? -0.1 + rng() * 0.35 : 0.75 + rng() * 0.35,
         y: rng() * 1.1 - 0.05,
         r: 0.22 + rng() * 0.25,
@@ -231,7 +231,7 @@ const SCENE: Record<SceneName, Scene> = {
         tone: Math.floor(rng() * 4),
         shade: 0.6 + rng() * 0.5,
       }));
-      const moons = Array.from({ length: 9 }, () => ({
+      const moons = Array.from({ length: 3 }, () => ({
         host: Math.floor(rng() * giants.length),
         orbit: 0.6 + rng() * 0.9,
         r: 0.025 + rng() * 0.07,

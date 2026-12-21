@@ -6,6 +6,10 @@
 
 export const IRIDESCENT = ["#ff7ab6", "#ffb86b", "#ffe38a", "#7ee0ff", "#b49cff", "#86f5cf"];
 
+function darkScheme() {
+  return typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
 export function reducedMotion() {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -159,7 +163,7 @@ export function burst(x: number, y: number, o: BurstOptions = {}) {
       max: (o.life ?? 46) * (0.6 + Math.random() * 0.7),
       size: (o.size ?? 16) * (0.6 + Math.random() * 0.8),
       color: colors[(Math.random() * colors.length) | 0],
-      hot: Boolean(o.hot),
+      hot: o.hot ?? darkScheme(),
       wob: Math.random() * 100,
       trail: [],
     });

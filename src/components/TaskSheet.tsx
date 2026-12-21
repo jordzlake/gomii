@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import Diamond from "./Diamond";
 import Emoji from "./Emoji";
 import Icon from "./Icons";
-import { DIFFICULTY, STATS, XP_PER_POINT } from "@/lib/stats";
+import { DIFFICULTY, STATS, XP_PER_POINT, missCost } from "@/lib/stats";
 import { sfx } from "@/lib/sound";
 import { REPEAT_LABEL, nextResetLabel, type ClientTask } from "@/lib/taskMeta";
 
@@ -92,6 +92,13 @@ export default function TaskSheet({
             </span>
           </Diamond>
         </div>
+
+        {task.custom && task.repeat !== "once" && (
+          <p className="stake">
+            Skip a {({ daily: "day", weekly: "week", monthly: "month", yearly: "year" } as Record<string, string>)[task.repeat]} and lose{" "}
+            <b>{missCost(task.stats).xp} XP</b> and half its stat points. Your level stays safe.
+          </p>
+        )}
 
         <div className="detail-actions">
           {!task.unlocked ? (

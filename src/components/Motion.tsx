@@ -38,7 +38,7 @@ export default function Motion() {
       pressed = el;
       gsap.to(el, { scale: el.matches(".card") ? 0.95 : 0.92, duration: 0.08, ease: "power2.out", overwrite: "auto" });
       if (el.matches(".btn, .dbtn, .switch")) {
-        burst(e.clientX, e.clientY, { count: 9, size: 15, speed: 1.9, life: 40, hot: Boolean(el.closest(".reward")) });
+        burst(e.clientX, e.clientY, { count: 9, size: 15, speed: 1.9, life: 40, hot: el.closest(".reward") ? true : undefined });
       }
     };
 

@@ -41,9 +41,9 @@
 .dia--plain::after { display: none; }
 
 .dia--tint {
-  --fill: color-mix(in srgb, var(--tint) 10%, white);
+  --fill: color-mix(in srgb, var(--tint) 10%, var(--paper));
   --frame: var(--tint);
-  --frame-2: color-mix(in srgb, var(--tint) 30%, white);
+  --frame-2: color-mix(in srgb, var(--tint) 30%, var(--paper));
 }
 
 .dia--solid {
@@ -113,7 +113,7 @@
 
 /* ----------------------------------------------------------------- Buttons */
 .btn {
-  --b: var(--ink);
+  --b: var(--btn);
   position: relative;
   overflow: hidden;
   display: inline-flex;
@@ -127,7 +127,7 @@
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #fff;
+  color: var(--on-btn);
   background: var(--b);
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
   transition: transform 0.2s var(--ease), filter 0.2s var(--ease), background 0.2s var(--ease), opacity 0.2s;
@@ -323,7 +323,7 @@
 }
 
 .toggle {
-  --pick: var(--ink);
+  --pick: var(--btn);
   padding: 10px 6px;
   border: 1px solid var(--line);
   background: var(--paper);
@@ -364,7 +364,7 @@
   --c: var(--hard);
   padding: 10px 14px;
   border-left: 3px solid var(--c);
-  background: color-mix(in srgb, var(--c) 8%, white);
+  background: color-mix(in srgb, var(--c) 8%, var(--paper));
   font-size: 14px;
   font-weight: 600;
   color: var(--ink);
@@ -436,7 +436,7 @@
 .filters::-webkit-scrollbar { display: none; }
 
 .filter {
-  --c: var(--ink);
+  --c: var(--btn);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -469,7 +469,7 @@
   color: var(--ink-3);
   transition: color 0.2s, background 0.2s;
 }
-.seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.seg button[aria-pressed="true"] { background: var(--btn); color: var(--on-btn); }
 
 /* -------------------------------------------------------------------- Sheet */
 .sheet {

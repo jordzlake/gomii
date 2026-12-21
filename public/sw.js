@@ -1,5 +1,5 @@
 // gomii service worker: cache the shell, fonts and emoji; always revalidate pages.
-const CACHE = "gomii-v2";
+const CACHE = "gomii-v3";
 const PRECACHE = ["/offline.html", "/logo.svg", "/manifest.webmanifest", "/icons/icon-192.png"];
 
 // Google Fonts and the Noto animated emoji never change at a given URL.
@@ -61,5 +61,41 @@ self.addEventListener("fetch", (event) => {
         return res;
       })
       .catch(() => caches.match(request).then((hit) => hit || caches.match("/offline.html")))
+  );
+});
+
+// Reminders sent by the server (Web Push).
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { title: "gomii", body: event.data ? event.data.text() : "" };
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || "gomii", {
+      body: data.body || "",
+      tag: data.tag || "gomii",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: data.url || "/today" },
+    })
+  );
+});
+
+// Tapping a reminder focuses gomii if it is open, or opens it.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || "/today";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+      for (const w of wins) {
+        if (new URL(w.url).origin === self.location.origin) {
+          w.focus();
+          return w.navigate ? w.navigate(url) : undefined;
+        }
+      }
+      return self.clients.openWindow(url);
+    })
   );
 });

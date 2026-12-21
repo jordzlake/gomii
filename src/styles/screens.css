@@ -30,7 +30,7 @@
   margin: 0 auto;
   display: grid;
   grid-template-columns: repeat(var(--n), 1fr);
-  background: rgba(255, 255, 255, 0.82);
+  background: var(--nav-bg);
   -webkit-backdrop-filter: blur(18px) saturate(1.4);
   backdrop-filter: blur(18px) saturate(1.4);
   border: 1px solid var(--line);
@@ -145,7 +145,7 @@
   display: grid;
   gap: 18px;
   padding: 22px 20px 20px;
-  background: rgba(255, 255, 255, 0.55);
+  background: var(--hero-bg);
   border: 1px solid var(--line);
   margin-top: 10px;
 }
@@ -155,7 +155,7 @@
   inset: 0;
   z-index: -1;
   overflow: hidden;
-  background: linear-gradient(135deg, #fbfbfe, #eef0f7);
+  background: linear-gradient(135deg, var(--hero-a), var(--hero-b));
 }
 .hero-art i {
   position: absolute;
@@ -329,7 +329,7 @@
   background: var(--c);
   padding: 2px 8px;
 }
-.card--book { --fill: #fffdf6; }
+.card--book { --fill: var(--book); }
 .card--done { filter: saturate(0.4); }
 .card--done .card-body { opacity: 0.12; }
 .card-clear {
@@ -594,7 +594,7 @@
 .goal h3 { font-size: 16.5px; }
 .goal p { font-size: 14px; color: var(--ink-2); margin: 3px 0 0; }
 .goal .row { margin-top: 10px; }
-.goal--done { background: color-mix(in srgb, var(--good) 6%, white); }
+.goal--done { background: color-mix(in srgb, var(--good) 6%, var(--paper)); }
 
 /* --------------------------------------------------------------- Friends */
 .friend-row {
@@ -619,7 +619,7 @@
   background: var(--paper);
   border: 1px solid var(--line);
 }
-.feed-item--goal { border-color: color-mix(in srgb, var(--special) 45%, white); }
+.feed-item--goal { border-color: color-mix(in srgb, var(--special) 45%, var(--paper)); }
 .feed-line { font-size: 15px; line-height: 1.4; }
 .feed-name { font-weight: 800; }
 .feed-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; gap: 10px; }
@@ -634,7 +634,7 @@
   transition: border-color 0.2s, transform 0.3s var(--ease-back), background 0.2s;
 }
 .cheer:hover:not(:disabled) { border-color: var(--combo); transform: scale(1.04); }
-.cheer--done { background: color-mix(in srgb, var(--combo) 10%, white); border-color: color-mix(in srgb, var(--combo) 40%, white); color: var(--combo); }
+.cheer--done { background: color-mix(in srgb, var(--combo) 10%, var(--paper)); border-color: color-mix(in srgb, var(--combo) 40%, var(--paper)); color: var(--combo); }
 
 /* ------------------------------------------------------------------ Auth */
 .auth {
@@ -679,7 +679,7 @@
 .shelf-cover {
   position: relative;
   aspect-ratio: 2 / 3;
-  background: linear-gradient(150deg, var(--bg-2), #dfe2ee);
+  background: linear-gradient(150deg, var(--bg-2), var(--cover));
   overflow: hidden;
   display: grid;
   place-items: center;
@@ -713,3 +713,50 @@
   row-gap: 22px;
 }
 .seg { width: 100%; grid-auto-columns: 1fr; }
+
+/* ---------------------------------------------------------- Penalty */
+.penalty { margin-top: 14px; border-color: color-mix(in srgb, var(--hard) 40%, var(--line)); overflow: hidden; }
+.penalty-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.penalty-row small { display: block; color: var(--ink-3); font-weight: 600; font-size: 12.5px; }
+.stake { font-size: 13px; color: var(--ink-2); text-align: center; margin: -6px 0 14px; }
+.stake b { color: var(--hard); }
+
+/* ------------------------------------------------------------ Goal steps */
+.steps { margin-top: 12px; display: grid; gap: 7px; }
+.step-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; }
+.step {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px 2px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.step:last-child { border-bottom: 0; }
+.step-check { display: grid; }
+.step-check:disabled { cursor: default; }
+.step-title { transition: color 0.3s; }
+.step--done .step-title { color: var(--ink-3); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--special) 50%, transparent); }
+.step-remove { color: var(--ink-3); width: 28px; height: 28px; display: grid; place-items: center; opacity: 0; transition: opacity 0.2s, color 0.2s; }
+.step:hover .step-remove, .step-remove:focus-visible { opacity: 1; }
+.step-remove:hover { color: var(--hard); }
+@media (hover: none) { .step-remove { opacity: 0.6; } }
+.step-add { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 10px; align-items: center; }
+
+@media (prefers-color-scheme: dark) {
+  .hero-art i { opacity: 0.32; }
+  .hero-art i:nth-child(2), .hero-art i:nth-child(3) { opacity: 0.18; }
+  .dia--tint { --fill: color-mix(in srgb, var(--tint) 16%, var(--paper)); }
+  .goal--done { background: color-mix(in srgb, var(--good) 10%, var(--paper)); }
+}

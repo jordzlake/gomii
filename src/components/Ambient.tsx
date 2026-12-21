@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { SCENES, SceneName, startBackdrop, type Backdrop } from "@/lib/backdrop";
 
@@ -10,7 +10,7 @@ import { SCENES, SceneName, startBackdrop, type Backdrop } from "@/lib/backdrop"
  */
 export default function Ambient({
   fixed = true,
-  dark = false,
+  dark: forceDark,
   scene,
   intensity,
 }: {
@@ -23,6 +23,16 @@ export default function Ambient({
   const backdrop = useRef<Backdrop | null>(null);
   const current = useRef<SceneName>(scene ?? "drifters");
   const path = usePathname();
+  // Follows the device theme unless a caller forces dark lines.
+  const [systemDark, setSystemDark] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    setSystemDark(mq.matches);
+    const on = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  const dark = forceDark ?? systemDark;
 
   useEffect(() => {
     if (!ref.current) return;

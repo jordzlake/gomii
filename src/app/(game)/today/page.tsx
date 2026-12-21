@@ -13,6 +13,8 @@ import DrawDeck from "@/components/DrawDeck";
 import TaskList from "@/components/TaskList";
 import Emoji from "@/components/Emoji";
 import Diamond from "@/components/Diamond";
+import PenaltyNotice from "@/components/PenaltyNotice";
+import { unseenPenalties } from "@/lib/penalty";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +32,7 @@ export default async function TodayPage() {
   const stats = { ...emptyStats(), ...user.stats };
   const db = await getDb();
 
-  const [last, custom, history, books, mine, doneTodayCount, completedCount, weekCount] = await Promise.all([
+  const [last, custom, history, books, mine, doneTodayCount, completedCount, weekCount, penalties] = await Promise.all([
     lastCompletions(user.id),
     customTasks(user.id),
     recentCompletions(user.id, 6),
@@ -39,6 +41,7 @@ export default async function TodayPage() {
     db.collection("completions").countDocuments({ userId: user.id, completedAt: { $gte: periodStart("daily")! } }),
     db.collection("completions").countDocuments({ userId: user.id }),
     db.collection("completions").countDocuments({ userId: user.id, completedAt: { $gte: periodStart("weekly")! } }),
+    unseenPenalties(user.id),
   ]);
 
   const hidden = new Set(user.hiddenTasks ?? []);
@@ -63,6 +66,19 @@ export default async function TodayPage() {
   return (
     <>
       <TopBar user={user} title="Today" />
+
+      {penalties.length > 0 && (
+        <PenaltyNotice
+          items={penalties.map((p) => ({
+            id: p._id.toString(),
+            title: p.title,
+            repeat: p.repeat,
+            missed: p.missed,
+            xp: p.xp,
+            stats: p.stats,
+          }))}
+        />
+      )}
 
       <Hero
         name={user.username}
@@ -94,7 +110,7 @@ export default async function TodayPage() {
 
       <div className="section-head">
         <h2>Your routines</h2>
-        <span>{routines.filter((t) => t.available).length} waiting</span>
+        <span>{routines.filter((t) => t.available).length} waiting · skipping costs XP</span>
       </div>
       {routines.length === 0 ? (
         <div className="empty">

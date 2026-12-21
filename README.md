@@ -18,6 +18,9 @@ npm run dev                          # http://localhost:3000
 | `MONGODB_URI` | Your Atlas connection string |
 | `MONGODB_DB` | Database name, `gomii` by default |
 | `AUTH_SECRET` | Any long random string |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Optional, for reminders when the app is closed. Make them with `npx web-push generate-vapid-keys` |
+| `VAPID_SUBJECT` | `mailto:` address push services can contact |
+| `CRON_SECRET` | Long random string that the hourly reminder job must send |
 
 ## What changed in v2
 
@@ -116,3 +119,32 @@ Everything respects reduced-motion settings.
 
 **Content.** About 465 built-in tasks, including new Mind, Digital and Career categories. The
 reading list is now its own tab on Quests, and the hero's fifth stat shows tasks done this week.
+
+## v2.4: routines with stakes, goal tasks, reminders, dark mode
+
+**Missed routines.** Repeating tasks you create yourself now cost something when skipped. Each full
+day, week, month or year that passes without one takes half its reward: XP and stat points.
+Level never drops, XP stops at the start of the current level, and stats stop at zero. At most 7
+missed periods are charged per task at once, so a holiday can't wipe you out. Hidden tasks, one-off
+tasks and built-in quests are never charged. Charges are settled when the player next opens the
+app (`src/lib/penalty.ts`), shown once on Today, and each routine's sheet shows what's at stake.
+
+**Goal tasks.** Goals can carry a list of tasks: add them when creating the goal (one per line) or
+later with **Add tasks** (press Enter after each, or paste a list). Ticking the last one completes
+the goal and pays the reward automatically. Goals without tasks still use **I did it**.
+
+**Reminders.** Turn them on from the You page. Each reminder only fires when there's something to say:
+- 09:00 today's hand
+- 13:00 cards left
+- 19:00 routines at risk, or the deck bonus
+- 21:00 last call for routines that will cost XP
+
+Times are the player's local time.
+- *With push (works when gomii is closed):* set the VAPID keys and `CRON_SECRET`, then call
+  `GET /api/push/cron?key=<CRON_SECRET>` every hour, from any scheduler (cron-job.org is free). On
+  Vercel Pro you can use Vercel Cron instead; it sends the secret as a Bearer token automatically.
+  iPhones only receive push once gomii is added to the Home Screen (iOS 16.4+).
+- *Without push:* reminders still appear while gomii is open in a tab or as an installed app.
+
+**Dark mode.** Follows the device setting automatically: colours, backdrops, particles, the logo and
+the browser theme colour all switch.

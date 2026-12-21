@@ -16,6 +16,7 @@ export default async function GoalsPage() {
     detail: g.detail,
     icon: isIcon(g.icon) ? g.icon : "mountain",
     statKeys: g.statKeys,
+    steps: (g.steps ?? []).map((st) => ({ id: st.id, title: st.title, done: st.done })),
     completed: g.completed,
   }));
 
@@ -23,7 +24,7 @@ export default async function GoalsPage() {
     <>
       <TopBar user={user} title="Goals" />
       <p className="muted" style={{ fontSize: 15, margin: "6px 0 18px" }}>
-        The big ones, months not minutes. Finishing a goal pays {GOAL_POINTS_PER_STAT} points into every stat you tag.
+        The big ones, months not minutes. Break a goal into tasks and it completes itself when the last one is done, paying {GOAL_POINTS_PER_STAT} points into every stat you tag.
       </p>
       <GoalBoard goals={goals} />
     </>

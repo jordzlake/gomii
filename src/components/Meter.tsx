@@ -43,7 +43,7 @@ export default function Meter({
         // Wisps only on bars big enough to see them, and only while moving.
         if (!slim && ++frame % 3 === 0 && Math.abs(pct - o.v) > 0.5) {
           const r = el.getBoundingClientRect();
-          if (r.width > 4 && r.top > 0 && r.top < innerHeight) wisp(r.right, r.top + r.height / 2, { size: 11, life: 36, hot: dark });
+          if (r.width > 4 && r.top > 0 && r.top < innerHeight) wisp(r.right, r.top + r.height / 2, { size: 11, life: 36, hot: dark || undefined });
         }
       },
     });

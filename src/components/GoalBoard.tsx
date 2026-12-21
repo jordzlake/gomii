@@ -1,10 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Diamond from "./Diamond";
 import Emoji from "./Emoji";
 import Icon from "./Icons";
+import Meter from "./Meter";
+import { burstFrom } from "@/lib/fx";
+import { sfx } from "@/lib/sound";
 import { IconPicker, StatPicker } from "./Pickers";
 import Portal from "./Portal";
 import RewardOverlay, { Reward } from "./RewardOverlay";
@@ -17,6 +20,7 @@ export type ClientGoal = {
   detail: string;
   icon: IconName;
   statKeys: string[];
+  steps: { id: string; title: string; done: boolean }[];
   completed: boolean;
 };
 
@@ -29,8 +33,81 @@ const IDEAS = [
   "Learn to play five songs on guitar",
 ];
 
-export default function GoalBoard({ goals }: { goals: ClientGoal[] }) {
+export default function GoalBoard({ goals: initial }: { goals: ClientGoal[] }) {
   const router = useRouter();
+  const [goals, setGoals] = useState(initial);
+  useEffect(() => setGoals(initial), [initial]);
+  const [adding, setAdding] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [stepsText, setStepsText] = useState("");
+  const [toast, setToast] = useState<string | null>(null);
+  const addInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  function setSteps(id: string, steps: ClientGoal["steps"]) {
+    setGoals((gs) => gs.map((g) => (g.id === id ? { ...g, steps } : g)));
+  }
+
+  async function patch(body: Record<string, unknown>) {
+    const res = await fetch("/api/goals", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      sfx("error");
+      setToast(data.error ?? "Could not save that.");
+      return null;
+    }
+    return data;
+  }
+
+  async function addSteps(goal: ClientGoal, e?: React.FormEvent) {
+    e?.preventDefault();
+    if (draft.trim().length < 2) return;
+    const data = await patch({ id: goal.id, action: "addSteps", titles: draft });
+    if (!data) return;
+    sfx("select");
+    setSteps(goal.id, data.steps);
+    setDraft("");
+    addInput.current?.focus();
+  }
+
+  async function toggleStep(goal: ClientGoal, stepId: string, el: HTMLElement) {
+    // Tick it straight away; the server confirms.
+    setSteps(goal.id, goal.steps.map((st) => (st.id === stepId ? { ...st, done: !st.done } : st)));
+    const wasDone = goal.steps.find((st) => st.id === stepId)?.done;
+    if (!wasDone) {
+      sfx("select");
+      burstFrom(el, { count: 10, size: 16, speed: 2 });
+    }
+    const data = await patch({ id: goal.id, action: "toggleStep", stepId });
+    if (!data) {
+      setSteps(goal.id, goal.steps);
+      return;
+    }
+    setSteps(goal.id, data.steps);
+    if (data.completed && data.reward) {
+      setReward({ ...data.reward, kind: "goal" });
+      router.refresh();
+    }
+  }
+
+  async function removeStep(goal: ClientGoal, stepId: string) {
+    const data = await patch({ id: goal.id, action: "removeStep", stepId });
+    if (!data) return;
+    setSteps(goal.id, data.steps);
+    if (data.completed && data.reward) {
+      setReward({ ...data.reward, kind: "goal" });
+      router.refresh();
+    }
+  }
   const [reward, setReward] = useState<Reward | null>(null);
   const [open, setOpen] = useState(goals.length === 0);
   const [title, setTitle] = useState("");
@@ -46,7 +123,7 @@ export default function GoalBoard({ goals }: { goals: ClientGoal[] }) {
     const res = await fetch("/api/goals", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title, detail, icon, statKeys }),
+      body: JSON.stringify({ title, detail, icon, statKeys, steps: stepsText }),
     });
     if (!res.ok) {
       setError((await res.json().catch(() => ({}))).error ?? "Could not save that goal.");
@@ -54,6 +131,7 @@ export default function GoalBoard({ goals }: { goals: ClientGoal[] }) {
     }
     setTitle("");
     setDetail("");
+    setStepsText("");
     setStatKeys([]);
     setOpen(false);
     router.refresh();
@@ -67,7 +145,11 @@ export default function GoalBoard({ goals }: { goals: ClientGoal[] }) {
       body: JSON.stringify({ id: goal.id }),
     });
     setBusy(null);
-    if (!res.ok) return;
+    if (!res.ok) {
+      sfx("error");
+      setToast((await res.json().catch(() => ({}))).error ?? "Could not claim that goal.");
+      return;
+    }
     setReward({ ...(await res.json()), kind: "goal" });
     router.refresh();
   }
@@ -101,13 +183,87 @@ export default function GoalBoard({ goals }: { goals: ClientGoal[] }) {
                   ) : null;
                 })}
               </div>
+              {g.steps.length > 0 && (
+                <div className="steps">
+                  <div className="spread">
+                    <span className="label">
+                      {g.steps.filter((st) => st.done).length}/{g.steps.length} tasks
+                    </span>
+                    {!g.completed && <span className="label">Goal completes with the last one</span>}
+                  </div>
+                  <Meter value={g.steps.filter((st) => st.done).length} max={g.steps.length} colour={g.completed ? "var(--good)" : "var(--special)"} slim />
+                  <ul className="step-list">
+                    {g.steps.map((st) => (
+                      <li key={st.id} className={`step ${st.done ? "step--done" : ""}`}>
+                        <button
+                          className="step-check"
+                          aria-pressed={st.done}
+                          aria-label={`${st.done ? "Untick" : "Tick"} ${st.title}`}
+                          disabled={g.completed}
+                          data-sfx="none"
+                          onClick={(e) => toggleStep(g, st.id, e.currentTarget)}
+                        >
+                          <Diamond size={30} variant={st.done ? "solid" : "ghost"} tint="var(--special)">
+                            {st.done && <Icon name="check" size={12} />}
+                          </Diamond>
+                        </button>
+                        <span className="step-title">{st.title}</span>
+                        {!g.completed && (
+                          <button className="step-remove" aria-label={`Remove ${st.title}`} onClick={() => removeStep(g, st.id)} data-sfx="close">
+                            <Icon name="close" size={14} />
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {adding === g.id && !g.completed && (
+                <form className="step-add anim-rise" onSubmit={(e) => addSteps(g, e)}>
+                  <input
+                    ref={addInput}
+                    className="input"
+                    value={draft}
+                    autoFocus
+                    onChange={(e) => setDraft(e.target.value)}
+                    onPaste={(e) => {
+                      const text = e.clipboardData.getData("text");
+                      if (text.includes("\n")) {
+                        e.preventDefault();
+                        setDraft(text);
+                      }
+                    }}
+                    placeholder="e.g. Run 5 km without stopping"
+                    aria-label={`New task for ${g.title}`}
+                  />
+                  <button className="btn btn--special btn--sm" data-sfx="none">Add</button>
+                  <span className="faint" style={{ fontSize: 12.5, gridColumn: "1 / -1" }}>
+                    Press Enter to add each one. Paste a list to add several at once.
+                  </span>
+                </form>
+              )}
+
               <div className="row">
                 {g.completed ? (
                   <span className="label" style={{ color: "var(--good)" }}>Achieved</span>
                 ) : (
-                  <button className="btn btn--special btn--sm" disabled={busy === g.id} onClick={() => claim(g)}>
-                    <Icon name="check" size={16} /> I did it
-                  </button>
+                  <>
+                    <button
+                      className="btn btn--ghost btn--sm"
+                      onClick={() => {
+                        setAdding(adding === g.id ? null : g.id);
+                        setDraft("");
+                      }}
+                    >
+                      <Icon name={adding === g.id ? "check" : "plus"} size={16} /> {adding === g.id ? "Done adding" : "Add tasks"}
+                    </button>
+                    {g.steps.length === 0 && (
+                      <button className="btn btn--special btn--sm" disabled={busy === g.id} onClick={() => claim(g)} data-sfx="none">
+                        <Icon name="check" size={16} /> I did it
+                      </button>
+                    )}
+                  </>
                 )}
                 <button className="btn btn--quiet btn--sm" disabled={busy === g.id} onClick={() => remove(g)}>
                   <Icon name="trash" size={16} /> Delete
@@ -151,6 +307,20 @@ export default function GoalBoard({ goals }: { goals: ClientGoal[] }) {
           </div>
 
           <div className="field">
+            <label htmlFor="g-steps">Tasks along the way (optional)</label>
+            <textarea
+              id="g-steps"
+              className="textarea"
+              value={stepsText}
+              onChange={(e) => setStepsText(e.target.value)}
+              placeholder={"One per line, e.g.\nRun 3 km\nRun 5 km\nRun 8 km"}
+            />
+            <span className="faint" style={{ fontSize: 13 }}>
+              With tasks, the goal completes itself when the last one is ticked. You can add more later.
+            </span>
+          </div>
+
+          <div className="field">
             <span className="label">Stats it pays into</span>
             <StatPicker value={statKeys} onChange={setStatKeys} points={GOAL_POINTS_PER_STAT} />
           </div>
@@ -162,6 +332,12 @@ export default function GoalBoard({ goals }: { goals: ClientGoal[] }) {
 
           <button className="btn btn--block btn--special">Save goal</button>
         </form>
+      )}
+
+      {toast && (
+        <Portal>
+          <div className="toast" role="status">{toast}</div>
+        </Portal>
       )}
 
       {reward && (

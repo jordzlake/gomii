@@ -88,3 +88,14 @@ export const DECK_BONUS = { xp: 120, coins: 30 };
 /** Free swaps each day; after that a swap costs coins. */
 export const FREE_SWAPS = 3;
 export const SWAP_COST = 15;
+
+/** Fraction of a routine's reward lost for each missed day, week, month or year. */
+export const MISS_RATE = 0.5;
+
+/** What one missed period of a routine costs. Level never drops. */
+export function missCost(stats: Partial<StatBlock>) {
+  const out = emptyStats();
+  for (const k of STAT_KEYS) if ((stats[k] ?? 0) > 0) out[k] = Math.max(1, Math.round((stats[k] ?? 0) * MISS_RATE));
+  const xp = Math.round(statTotal({ ...emptyStats(), ...stats }) * XP_PER_POINT * MISS_RATE);
+  return { stats: out, xp };
+}

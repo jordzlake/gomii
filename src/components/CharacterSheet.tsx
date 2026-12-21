@@ -9,6 +9,7 @@ import Icon from "./Icons";
 import Meter from "./Meter";
 import StatRadar from "./StatRadar";
 import SoundToggle from "./SoundToggle";
+import RemindersToggle from "./RemindersToggle";
 import { STATS, StatKey, xpForNextLevel } from "@/lib/stats";
 import { AVATARS, getAvatar } from "@/data/emoji";
 
@@ -158,6 +159,7 @@ export default function CharacterSheet({
       </div>
 
       <SoundToggle />
+      <RemindersToggle />
 
       <button className="btn btn--hard btn--block" style={{ marginTop: 26 }} onClick={signOut}>
         <Icon name="logout" size={16} /> Sign out

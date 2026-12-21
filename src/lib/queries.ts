@@ -24,10 +24,14 @@ export type GoalDoc = {
   detail: string;
   statKeys: string[];
   icon: IconName;
+  /** Tasks on the way to the goal. When every one is done, the goal completes. */
+  steps?: GoalStep[];
   completed: boolean;
   completedAt: Date | null;
   createdAt: Date;
 };
+
+export type GoalStep = { id: string; title: string; done: boolean; doneAt: Date | null };
 
 export type CompletionDoc = {
   _id: ObjectId;
