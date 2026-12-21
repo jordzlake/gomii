@@ -1,65 +1,61 @@
-import presetData from "@/data/tasks.json";
-import { CATEGORY_ICONS, IconName } from "@/data/sprites";
-import { Difficulty, StatBlock, StatKey, difficultyFromPoints, emptyStats, statTotal } from "./stats";
+import { TASK_ROWS } from "@/data/tasks";
+import { CATEGORY_ICONS } from "@/data/emoji";
+import { STAT_KEYS, StatBlock, StatKey, difficultyFromPoints, emptyStats, statTotal } from "./stats";
+import type { Repeat, Task } from "./taskMeta";
 
-export type Repeat = "once" | "daily" | "weekly" | "monthly" | "yearly";
+export * from "./taskMeta";
 
-export type RawPreset = {
-  task: string;
-  category: string;
-  levelUnlocked: number;
-  repeated: boolean;
-  repeatedTime: { daily: boolean; weekly: boolean; monthly: boolean; yearly?: boolean };
-  stats: Record<string, number>;
-};
 
-export type Task = {
-  key: string;
-  title: string;
-  category: string;
-  icon: IconName;
-  levelUnlocked: number;
-  repeat: Repeat;
-  difficulty: Difficulty;
-  stats: StatBlock;
-  points: number;
-  custom: boolean;
-};
+const REPEAT_CODE: Record<string, Repeat> = { o: "once", d: "daily", w: "weekly", m: "monthly", y: "yearly" };
 
-function repeatOf(p: RawPreset): Repeat {
-  if (!p.repeated) return "once";
-  if (p.repeatedTime.daily) return "daily";
-  if (p.repeatedTime.weekly) return "weekly";
-  if (p.repeatedTime.monthly) return "monthly";
-  if (p.repeatedTime.yearly) return "yearly";
-  return "once";
-}
-
-function slug(s: string) {
+export function slug(s: string) {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
 }
 
-export const PRESET_TASKS: Task[] = (presetData as RawPreset[]).map((p, i) => {
-  const stats = { ...emptyStats() } as StatBlock;
-  for (const [k, v] of Object.entries(p.stats)) stats[k as StatKey] = v;
-  const points = statTotal(stats);
+function parseStats(spec: string): StatBlock {
+  const stats = emptyStats();
+  for (const part of spec.split(/\s+/).filter(Boolean)) {
+    const k = part.slice(0, 3) as StatKey;
+    const v = Number(part.slice(3)) || 1;
+    if ((STAT_KEYS as string[]).includes(k)) stats[k] += v;
+  }
+  return stats;
+}
+
+export const PRESET_TASKS: Task[] = TASK_ROWS.map(([title, category, level, rep, stats, tip, icon]) => {
+  const block = parseStats(stats);
+  const points = statTotal(block);
   return {
-    key: `p_${i}_${slug(p.task)}`,
-    title: p.task,
-    category: p.category,
-    icon: CATEGORY_ICONS[p.category] ?? "checklist",
-    levelUnlocked: p.levelUnlocked,
-    repeat: repeatOf(p),
+    key: `q_${slug(title)}`,
+    title,
+    category,
+    icon: icon ?? CATEGORY_ICONS[category] ?? "checklist",
+    levelUnlocked: level,
+    repeat: REPEAT_CODE[rep],
     difficulty: difficultyFromPoints(points),
-    stats,
+    stats: block,
     points,
     custom: false,
+    tip,
   };
 });
 
 export const PRESET_CATEGORIES = Array.from(new Set(PRESET_TASKS.map((t) => t.category))).sort();
 
-/** Start of the current period for a repeat rule, in the browser-agnostic ISO day format. */
+/** The stat a task mostly pays into. */
+export function primaryStat(stats: Partial<StatBlock>): StatKey {
+  let best: StatKey = "SKI";
+  let n = -1;
+  for (const k of STAT_KEYS) {
+    if ((stats[k] ?? 0) > n) {
+      n = stats[k] ?? 0;
+      best = k;
+    }
+  }
+  return best;
+}
+
+/** Start of the current period for a repeat rule. */
 export function periodStart(repeat: Repeat, now = new Date()): Date | null {
   const d = new Date(now);
   d.setHours(0, 0, 0, 0);
@@ -90,25 +86,3 @@ export function isAvailable(repeat: Repeat, lastCompletedAt?: string | Date | nu
   return start ? last < start : true;
 }
 
-export function nextResetLabel(repeat: Repeat) {
-  switch (repeat) {
-    case "daily":
-      return "Comes back tomorrow";
-    case "weekly":
-      return "Comes back next week";
-    case "monthly":
-      return "Comes back next month";
-    case "yearly":
-      return "Comes back next year";
-    default:
-      return "Finished for good";
-  }
-}
-
-export const REPEAT_LABEL: Record<Repeat, string> = {
-  once: "One off",
-  daily: "Daily",
-  weekly: "Weekly",
-  monthly: "Monthly",
-  yearly: "Yearly",
-};

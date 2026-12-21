@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/db";
 import { getUserId } from "@/lib/auth";
-import { ICONS, IconName } from "@/data/sprites";
+import { IconName, isIcon } from "@/data/emoji";
 
 export async function POST(req: Request) {
   const userId = await getUserId();
@@ -10,7 +10,7 @@ export async function POST(req: Request) {
 
   const body = await req.json();
   const name = String(body.name ?? "").trim();
-  const icon = (body.icon in ICONS ? body.icon : "checklist") as IconName;
+  const icon = (isIcon(body.icon) ? body.icon : "checklist") as IconName;
   if (name.length < 2) return NextResponse.json({ error: "Name the category." }, { status: 400 });
 
   const db = await getDb();

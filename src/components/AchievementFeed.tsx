@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Icon } from "./Sprite";
+import Avatar from "./Avatar";
+import Emoji from "./Emoji";
 import { STATS } from "@/lib/stats";
-import { avatarFrame } from "@/data/sprites";
 import type { FeedItem } from "@/lib/friends";
 
 function when(iso: string) {
@@ -47,23 +47,20 @@ export default function AchievementFeed({
   if (items.length === 0) {
     return (
       <div className="empty">
-        <Icon name="celebrate" size={64} />
+        <Emoji name="celebrate" size={52} animated />
         <p>{emptyLine}</p>
       </div>
     );
   }
 
   return (
-    <div className="stack">
+    <div className="stack stagger">
       {items.map((item) => {
         const s = state[item.id] ?? { cheers: item.cheers, cheered: item.cheered };
         const isGoal = item.category === "Long term goal";
         return (
-          <article key={item.id} className={`feed-item ${isGoal ? "feed-item--goal" : ""} anim-rise`}>
-            <div className="diamond diamond--sm" style={{ ["--tint" as string]: isGoal ? "var(--violet)" : "var(--cyan)" }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={avatarFrame(item.avatarId, 4)} alt="" />
-            </div>
+          <article key={item.id} className={`feed-item ${isGoal ? "feed-item--goal" : ""}`}>
+            <Avatar id={item.avatarId} size={58} />
 
             <div>
               <div className="feed-line">
@@ -76,20 +73,20 @@ export default function AchievementFeed({
                 <b>{item.title}</b>
               </div>
 
-              <div className="chip-row" style={{ marginTop: 8 }}>
+              <div className="chip-row" style={{ marginTop: 8, alignItems: "center", gap: 10 }}>
                 <span className="chip">{item.category}</span>
                 {STATS.filter((st) => (item.stats[st.key] ?? 0) > 0).map((st) => (
-                  <span key={st.key} className="chip" style={{ color: st.colour }}>
+                  <span key={st.key} className="gain" style={{ ["--c" as string]: st.colour }}>
                     +{item.stats[st.key]} {st.key}
                   </span>
                 ))}
               </div>
 
               <div className="feed-foot">
-                <span className="tiny muted">{when(item.completedAt)}</span>
+                <span className="faint" style={{ fontSize: 13, fontWeight: 600 }}>{when(item.completedAt)}</span>
                 {item.mine ? (
-                  <span className="cheer-count">
-                    <Icon name="celebrate" size={16} /> {s.cheers}
+                  <span className="cheer cheer--done" style={{ cursor: "default" }}>
+                    <Emoji name="clap" size={16} /> {s.cheers}
                   </span>
                 ) : (
                   <button
@@ -97,7 +94,7 @@ export default function AchievementFeed({
                     onClick={() => cheer(item)}
                     disabled={s.cheered || busy === item.id}
                   >
-                    <Icon name="celebrate" size={16} />
+                    <Emoji name="clap" size={16} animated={s.cheered} />
                     {s.cheered ? `Good job sent · ${s.cheers}` : `Good job${s.cheers ? ` · ${s.cheers}` : ""}`}
                   </button>
                 )}

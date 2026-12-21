@@ -16,9 +16,9 @@ export default async function GameLayout({ children }: { children: React.ReactNo
       : await unseenAchievements(user.id, user.friendsSeenAt ? new Date(user.friendsSeenAt) : null);
 
   return (
-    <>
+    <div className="shell-wrap">
       <div className="shell">{children}</div>
       <Nav friendAlerts={unseen} />
-    </>
+    </div>
   );
 }

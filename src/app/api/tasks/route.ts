@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/db";
 import { getUserId } from "@/lib/auth";
 import { DIFFICULTY, Difficulty, STAT_KEYS, StatBlock, StatKey, emptyStats } from "@/lib/stats";
-import { ICONS, IconName } from "@/data/sprites";
+import { IconName, isIcon } from "@/data/emoji";
 import { Repeat } from "@/lib/tasks";
 
 const REPEATS: Repeat[] = ["once", "daily", "weekly", "monthly", "yearly"];
@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   const category = String(body.category ?? "").trim() || "Custom";
   const difficulty = body.difficulty as Difficulty;
   const repeat = body.repeat as Repeat;
-  const icon = (body.icon in ICONS ? body.icon : "checklist") as IconName;
+  const icon = (isIcon(body.icon) ? body.icon : "checklist") as IconName;
   const picked: string[] = Array.isArray(body.statKeys) ? body.statKeys : [];
 
   if (title.length < 2) return NextResponse.json({ error: "Give the task a name." }, { status: 400 });
@@ -62,7 +62,7 @@ export async function PATCH(req: Request) {
   const category = String(body.category ?? "").trim() || "Custom";
   const difficulty = body.difficulty as Difficulty;
   const repeat = body.repeat as Repeat;
-  const icon = (body.icon in ICONS ? body.icon : "checklist") as IconName;
+  const icon = (isIcon(body.icon) ? body.icon : "checklist") as IconName;
   const picked: string[] = Array.isArray(body.statKeys) ? body.statKeys : [];
 
   if (title.length < 2) return NextResponse.json({ error: "Give the task a name." }, { status: 400 });

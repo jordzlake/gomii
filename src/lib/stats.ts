@@ -1,12 +1,12 @@
 export const STATS = [
-  { key: "CHA", name: "Charisma", meaning: "Personality", colour: "var(--soft-pink)", icon: "chat" },
-  { key: "CUL", name: "Culture", meaning: "Seeing the world and what it offers", colour: "var(--sky)", icon: "globe" },
-  { key: "STR", name: "Strength", meaning: "Physique", colour: "var(--coral)", icon: "dumbbell" },
-  { key: "SUC", name: "Success", meaning: "Personal goals", colour: "var(--gold)", icon: "trophy" },
-  { key: "SKI", name: "Skill", meaning: "Education and learning", colour: "var(--cyan)", icon: "brain" },
-  { key: "VIT", name: "Vitality", meaning: "Health", colour: "var(--green)", icon: "heart" },
-  { key: "AUR", name: "Aura", meaning: "Looks and presence", colour: "var(--violet)", icon: "wand" },
-  { key: "FIN", name: "Financial", meaning: "Financial goals", colour: "var(--lime)", icon: "coin" },
+  { key: "CHA", name: "Charisma", meaning: "People and personality", colour: "var(--st-cha)", icon: "chat" },
+  { key: "CUL", name: "Culture", meaning: "Seeing the world and what it offers", colour: "var(--st-cul)", icon: "globe" },
+  { key: "STR", name: "Strength", meaning: "Body and fitness", colour: "var(--st-str)", icon: "dumbbell" },
+  { key: "SUC", name: "Success", meaning: "Focus and personal goals", colour: "var(--st-suc)", icon: "trophy" },
+  { key: "SKI", name: "Skill", meaning: "Learning and know-how", colour: "var(--st-ski)", icon: "brain" },
+  { key: "VIT", name: "Vitality", meaning: "Health and rest", colour: "var(--st-vit)", icon: "heart" },
+  { key: "AUR", name: "Aura", meaning: "Looks and presence", colour: "var(--st-aur)", icon: "sparkles" },
+  { key: "FIN", name: "Financial", meaning: "Money and security", colour: "var(--st-fin)", icon: "coin" },
 ] as const;
 
 export type StatKey = (typeof STATS)[number]["key"];
@@ -28,10 +28,10 @@ export function statTotal(s: Partial<StatBlock>) {
 }
 
 export const DIFFICULTY = {
-  easy: { label: "Easy", points: 1, colour: "var(--green)" },
-  medium: { label: "Medium", points: 2, colour: "var(--gold)" },
-  hard: { label: "Hard", points: 3, colour: "var(--orange)" },
-  veryhard: { label: "Very hard", points: 4, colour: "var(--coral)" },
+  easy: { label: "Easy", points: 1, colour: "var(--easy)" },
+  medium: { label: "Normal", points: 2, colour: "var(--normal)" },
+  hard: { label: "Hard", points: 3, colour: "var(--hard)" },
+  veryhard: { label: "Special", points: 4, colour: "var(--special)" },
 } as const;
 
 export type Difficulty = keyof typeof DIFFICULTY;
@@ -71,3 +71,20 @@ export function difficultyFromPoints(points: number): Difficulty {
   if (points <= 6) return "hard";
   return "veryhard";
 }
+
+/** Every experience point earned so far, shown as a seven digit score. */
+export function lifetimeXp(level: number, xp: number) {
+  let total = xp;
+  for (let l = 1; l < level; l++) total += xpForNextLevel(l);
+  return total;
+}
+
+export function scoreDigits(n: number, digits = 7) {
+  return String(Math.max(0, Math.floor(n))).padStart(digits, "0");
+}
+
+/** Bonus for clearing every card in the day's draw. */
+export const DECK_BONUS = { xp: 120, coins: 30 };
+/** Free swaps each day; after that a swap costs coins. */
+export const FREE_SWAPS = 3;
+export const SWAP_COST = 15;

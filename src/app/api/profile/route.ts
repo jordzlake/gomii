@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/db";
 import { getUserId } from "@/lib/auth";
-import { AVATARS } from "@/data/sprites";
+import { AVATARS } from "@/data/emoji";
 
 export async function PATCH(req: Request) {
   const userId = await getUserId();

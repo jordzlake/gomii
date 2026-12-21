@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Icon } from "./Sprite";
-import { avatarFrame } from "@/data/sprites";
+import Avatar from "./Avatar";
+import Emoji from "./Emoji";
+import Icon from "./Icons";
 import type { FriendSummary } from "@/lib/friends";
 
 type SearchHit = { id: string; username: string; avatarId: string; level: number; state: string };
@@ -78,9 +79,9 @@ export default function FriendsBoard({
 
   return (
     <>
-      <div className="track-row">
+      <div className="track-row panel panel--flat" style={{ marginTop: 10 }}>
         <div>
-          <b style={{ fontFamily: "var(--display)", fontSize: 10 }}>Track friends</b>
+          <b>Track friends</b>
           <div className="muted" style={{ fontSize: 14 }}>
             Counts new achievements on the Friends tab. Repeating chores never appear.
           </div>
@@ -96,37 +97,37 @@ export default function FriendsBoard({
         </button>
       </div>
 
-      {note && <div className="error anim-pop" style={{ borderColor: "var(--cyan)", background: "rgba(36,200,240,.12)", margin: "12px 0" }}>{note}</div>}
+      {note && <div className="note note--info anim-pop" style={{ margin: "12px 0" }}>{note}</div>}
 
       <div className="field" style={{ marginTop: 14 }}>
-        <label htmlFor="find">Find a character by name</label>
-        <input
-          id="find"
-          className="input"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Jordan the Steady"
-        />
+        <label htmlFor="find">Find someone by name</label>
+        <span className="search">
+          <Icon name="search" />
+          <input
+            id="find"
+            className="input"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Their name in gomii"
+          />
+        </span>
       </div>
 
       {hits.length > 0 && (
-        <div className="stack anim-rise" style={{ marginBottom: 16 }}>
+        <div className="stack stagger" style={{ marginBottom: 16 }}>
           {hits.map((h) => (
             <div className="friend-row" key={h.id}>
-              <div className="diamond diamond--sm" style={{ ["--tint" as string]: "var(--sky)" }}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={avatarFrame(h.avatarId, 0)} alt="" />
-              </div>
+              <Avatar id={h.avatarId} size={56} />
               <div>
                 <b>{h.username}</b>
                 <small className="muted" style={{ display: "block" }}>Level {h.level}</small>
               </div>
               {h.state === "accepted" ? (
-                <span className="tiny muted">Friends</span>
+                <span className="label">Friends</span>
               ) : h.state === "pending" ? (
-                <span className="tiny muted">Waiting</span>
+                <span className="label">Waiting</span>
               ) : (
-                <button className="btn btn--green" onClick={() => add(h.username)}>Add</button>
+                <button className="btn btn--easy btn--sm" onClick={() => add(h.username)}>Add</button>
               )}
             </div>
           ))}
@@ -139,20 +140,17 @@ export default function FriendsBoard({
             <h2>Wants to be friends</h2>
             <span>{incoming.length}</span>
           </div>
-          <div className="stack">
+          <div className="stack stagger">
             {incoming.map((r) => (
               <div className="friend-row" key={r.id}>
-                <div className="diamond diamond--sm" style={{ ["--tint" as string]: "var(--gold)" }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={avatarFrame(r.person.avatarId, 0)} alt="" />
-                </div>
+                <Avatar id={r.person.avatarId} size={56} />
                 <div>
                   <b>{r.person.username}</b>
                   <small className="muted" style={{ display: "block" }}>Level {r.person.level}</small>
                 </div>
                 <div className="row">
-                  <button className="btn btn--green" onClick={() => respond(r.id, true)}>Accept</button>
-                  <button className="btn btn--ghost" onClick={() => respond(r.id, false)}>Decline</button>
+                  <button className="btn btn--good btn--sm" onClick={() => respond(r.id, true)}>Accept</button>
+                  <button className="btn btn--quiet btn--sm" onClick={() => respond(r.id, false)}>Decline</button>
                 </div>
               </div>
             ))}
@@ -167,16 +165,15 @@ export default function FriendsBoard({
 
       {friends.length === 0 ? (
         <div className="empty">
-          <Icon name="people" size={64} />
-          <p>No friends yet. Search a character name above to send the first request.</p>
+          <Emoji name="wave" size={52} animated />
+          <p>No friends yet. Search a name above to send the first request.</p>
         </div>
       ) : (
-        <div className="stack">
+        <div className="stack stagger">
           {friends.map((f) => (
             <div className="friend-row" key={f.id}>
-              <Link href={`/friends/${f.id}`} className="diamond diamond--sm" style={{ ["--tint" as string]: "var(--violet)" }}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={avatarFrame(f.avatarId, 0)} alt="" />
+              <Link href={`/friends/${f.id}`} aria-label={f.username}>
+                <Avatar id={f.avatarId} size={56} />
               </Link>
               <Link href={`/friends/${f.id}`} style={{ color: "inherit" }}>
                 <b>{f.username}</b>
@@ -184,7 +181,7 @@ export default function FriendsBoard({
                   Level {f.level} · {f.streak} day streak · {f.cheersReceived} good jobs
                 </small>
               </Link>
-              <button className="btn btn--ghost" onClick={() => removeFriend(f.id)}>Remove</button>
+              <button className="btn btn--quiet btn--sm" onClick={() => { if (window.confirm(`Remove ${f.username} from friends?`)) removeFriend(f.id); }}>Remove</button>
             </div>
           ))}
         </div>
@@ -198,7 +195,12 @@ export default function FriendsBoard({
           </div>
           <div className="chip-row">
             {outgoing.map((r) => (
-              <span className="chip" key={r.id}>{r.person.username}</span>
+              <span className="chip" key={r.id}>
+                {r.person.username}
+                <button aria-label={`Cancel request to ${r.person.username}`} onClick={() => respond(r.id, false)} style={{ display: "inline-grid" }}>
+                  <Icon name="close" size={12} />
+                </button>
+              </span>
             ))}
           </div>
         </>

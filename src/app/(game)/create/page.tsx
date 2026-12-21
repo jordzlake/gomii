@@ -3,7 +3,8 @@ import { userCategories } from "@/lib/queries";
 import { PRESET_CATEGORIES } from "@/lib/tasks";
 import TopBar from "@/components/TopBar";
 import { CategoryForm, TaskForm } from "@/components/CreateForms";
-import { Icon } from "@/components/Sprite";
+import Emoji from "@/components/Emoji";
+import { isIcon } from "@/data/emoji";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export default async function CreatePage() {
 
   return (
     <>
-      <TopBar user={user} title="Make your own" />
+      <TopBar user={user} title="Create" />
 
       <div className="section-head">
         <h2>New task</h2>
@@ -30,7 +31,7 @@ export default async function CreatePage() {
         <div className="chip-row" style={{ marginBottom: 12 }}>
           {mine.map((c) => (
             <span className="chip" key={c._id.toString()}>
-              <Icon name={c.icon} size={14} />
+              <Emoji name={isIcon(c.icon) ? c.icon : "sparkles"} size={14} />
               {c.name}
             </span>
           ))}

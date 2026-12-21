@@ -23,7 +23,16 @@ export type UserDoc = {
   hiddenTasks: string[];
   cheersReceived: number;
   friendsSeenAt: Date | null;
+  /** Today's dealt cards. Rebuilt the first time the player opens the app each day. */
+  draw?: DrawState | null;
   createdAt: Date;
+};
+
+export type DrawState = {
+  day: string;
+  keys: string[];
+  swaps: number;
+  bonus: boolean;
 };
 
 export type SessionUser = Omit<UserDoc, "passwordHash" | "_id"> & { id: string };
@@ -41,6 +50,7 @@ export function newUserDefaults(avatarId: string) {
     hiddenTasks: [] as string[],
     cheersReceived: 0,
     friendsSeenAt: null as Date | null,
+    draw: null as DrawState | null,
     createdAt: new Date(),
   };
 }

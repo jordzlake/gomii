@@ -1,96 +1,51 @@
-# gomii
+# gomii 2
 
-A gamified life tracker. Finish real tasks, grow eight stats, take a pixel character from level 1 to 100.
+A gamified self-improvement app. Every day you're dealt a fresh hand of small, real tasks (sew a button,
+cook a classic dinner, set up a savings transfer, read a trending book) that grow eight stats.
 
-Next.js 14 (App Router) · TypeScript · plain CSS, no Tailwind · MongoDB · GSAP · installable PWA.
+Next.js 14 (App Router) · TypeScript · plain CSS · MongoDB · GSAP · installable PWA.
 
 ## Run it
 
 ```bash
 npm install
-cp .env.local.example .env.local     # then fill in the password and a secret
+copy .env.local.example .env.local   # then fill in the three values
 npm run dev                          # http://localhost:3000
 ```
 
-`.env.local` needs three values:
-
 | Key | What it is |
 | --- | --- |
-| `MONGODB_URI` | Your Atlas string with `<db_password>` replaced by the real password |
+| `MONGODB_URI` | Your Atlas connection string |
 | `MONGODB_DB` | Database name, `gomii` by default |
-| `AUTH_SECRET` | Any long random string — `openssl rand -base64 48` |
+| `AUTH_SECRET` | Any long random string |
 
-Collections (`users`, `tasks`, `completions`, `goals`, `categories`) and their indexes are created on the
-first request, so there is nothing to migrate.
+## What changed in v2
 
-## How the game works
+**Look.** Light, geometric, rhythm-game inspired: thin double-outlined diamonds, Exo 2 numerals, a
+seven-digit score, a results-screen cluster for your stats. No pixel art anywhere. Characters, task
+icons and reward art are Noto animated emoji (`src/data/emoji.ts`), loaded from Google Fonts; if an
+animation can't load, the same emoji is drawn with the Noto Color Emoji font instead.
 
-**Stats.** Eight of them: CHA, CUL, STR, SUC, SKI, VIT, AUR, FIN. Defined once in `src/lib/stats.ts` with
-their colours and icons, and every screen reads from there.
+**Motion.** Screens slide in on navigation (`(game)/template.tsx`), cards are dealt and reshuffled with
+GSAP, the reward screen counts up your score and bursts, meters fill, the nav indicator glides.
+Everything respects `prefers-reduced-motion`.
 
-**Tasks.** 420 built-in tasks live in `src/data/tasks.json`, each with a category, an unlock level between 1
-and 100, a repeat rule, and the stat points it pays. They appear on the quest board as the player levels up.
-Users add their own tasks too: they pick the stats, the difficulty sets the size of the payout
-(easy 1, medium 2, hard 3, very hard 4 points into every stat picked), and choose a repeat of once, daily,
-weekly, monthly or yearly.
+**Task pool.** `src/data/tasks.ts` replaces `tasks.json`: about 230 general self-improvement tasks
+across 14 categories (Kitchen, Life skills, Fitness, Money, Style & care…), each with a one-line how-to.
+Nothing location-specific or unsafe. Add rows freely; keys come from the title, so order doesn't matter.
 
-**Repeats.** A repeating task returns at the start of the next period — the next day, the Monday of the next
-week, the first of the next month, or the first of the next year. Availability is worked out from the last
-completion in `src/lib/tasks.ts`, so nothing needs a cron job.
+**Daily draw.** `src/lib/draw.ts` deals five cards a day, seeded per player and day:
+- two cards always target your two weakest stats, so every stat keeps growing;
+- the rest are weighted toward weak stats, with a penalty for repeating a category;
+- about one day in three, one card is a book;
+- 3 free swaps or reshuffles a day, then 15 coins each (coins finally have a use);
+- clearing the whole hand pays +120 XP and +30 coins once a day.
 
-**Goals.** Long term goals pay a flat 10 points into every stat they were tagged with, which is roughly ten
-ordinary tasks at once. The number lives in `GOAL_POINTS_PER_STAT`.
+**Books.** `src/lib/books.ts` pulls Open Library's weekly trending list and Project Gutenberg's most
+downloaded (via Gutendex), cached for a day, with a built-in list of free classics as a fallback. Books
+show on the Quests shelf and in the draw. Every book shown is saved to a `books` collection so it can
+still be completed later.
 
-**Experience.** Every stat point is worth 12 XP, and moving from level *n* to *n+1* costs `80 + (n-1) * 40`.
-Coins are three per stat point. Streaks count consecutive days with at least one completion.
-
-## Where the tile maps went
-
-The uploaded sheets were cut on their own grid lines — the cut always falls in the empty gutter, never
-through a sprite — and each file keeps its original grid position in its name.
-
-| Source | Grid | Output | Named by |
-| --- | --- | --- | --- |
-| `1.png` – `4.png` | 5 x 6 | `public/sprites/characters/charN_rR_fF.png` | Row = one character, frames 0-4 = its animation |
-| `5.png` | 5 x 5 | `public/sprites/effects/fx_rR_fF.png` | Rows: growth, flame, chest, idea, trophy |
-| `tilemap_of_icons_for_tasks.png` | 8 x 8 | `public/sprites/icons/icon_rR_cC.png` | 64 named icons |
-
-`src/data/sprites.ts` maps those positions onto names: 24 playable characters, five effect strips, and the
-icon set addressed as `ICONS.trophy`, `ICONS.dumbbell` and so on. Frame 0 of a character row is the resting
-pose; the row cycles only while something is happening on screen.
-
-The effect strips are used as five-stage meters. The flame grows with the streak (one stage every three
-days), the chest opens on a completed task, the trophy plays on a level up, and the sprout is the empty
-state for goals.
-
-## Motion
-
-GSAP drives the moments that follow an action: the reward card, the sprite bounce, the staggered stat gains,
-the dashboard entrance. CSS handles the ambient loops — the idle float, the streak glow, the shake on a
-rejected form. Everything is switched off under `prefers-reduced-motion`.
-
-## Installing on a phone
-
-The app ships a manifest, an offline page and a service worker that caches the shell and every sprite. In
-mobile Chrome or Safari, open the site and choose *Add to home screen*. It opens standalone, in portrait,
-with the midnight theme colour behind the status bar.
-
-Service workers need HTTPS (or localhost), so the install prompt appears once it is deployed — Vercel plus
-Atlas needs no extra configuration beyond the three environment variables above.
-
-## Layout
-
-```
-src/
-  app/
-    (auth)/login, (auth)/register     sign in and character creation
-    (game)/today                      dashboard: streak, XP, repeating tasks, log
-    (game)/quests                     the full board with search and category filters
-    (game)/create                     custom tasks and custom categories
-    (game)/goals                      long term goals
-    (game)/character                  stat sheet, character swap, sign out
-    api/                              auth, tasks, complete, goals, categories, profile
-  components/                         sprites, meters, task list, reward overlay, nav
-  lib/                                stats, tasks, db, auth, queries
-  styles/                             tokens, base, components, animations, screens
-```
+**Compatibility.** Existing users, tasks, goals and completions keep working. Old icon names map to
+emoji, old pixel character ids map to the new animal companions, and the `users.draw` field is created
+on first visit. Old preset completions stay in the history with their original titles.

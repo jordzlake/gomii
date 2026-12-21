@@ -1,22 +1,39 @@
-import { iconSrc } from "@/data/sprites";
-import { SessionUser } from "@/lib/auth";
+import Link from "next/link";
+import Diamond from "./Diamond";
+import Emoji from "./Emoji";
+import Icon from "./Icons";
+import { getAvatar } from "@/data/emoji";
+import type { SessionUser } from "@/lib/auth";
 
+/** Player in the top left, page title in the top right. */
 export default function TopBar({ user, title }: { user: SessionUser; title: string }) {
+  const avatar = getAvatar(user.avatarId);
   return (
     <header className="topbar">
-      <h1 style={{ fontSize: 13 }}>{title}</h1>
-      <div className="row">
-        <span className="pill" title="Streak">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={iconSrc("alarm")} alt="" /> {user.streak}
+      <Link href="/character" className="me" aria-label="Your character">
+        <span className="me-avatar">
+          <Diamond size={76} variant="tint" tint={avatar.tint}>
+            <Emoji code={avatar.code} size={38} animated label={avatar.name} />
+          </Diamond>
+          <span className="me-level">
+            <b>{user.level}</b>LV
+          </span>
         </span>
-        <span className="pill" style={{ color: "var(--gold)" }} title="Coins">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={iconSrc("coin")} alt="" /> {user.coins}
+        <span className="me-name">
+          {user.username}
+          <small>{avatar.name}</small>
         </span>
-        <span className="pill" style={{ color: "var(--cyan)" }} title="Level">
-          LV {user.level}
-        </span>
+      </Link>
+      <div className="topbar-right">
+        <h1 className="page-title">{title}</h1>
+        <div className="wallet">
+          <span title="Streak">
+            <Icon name="fire" size={16} /> <b className="num">{user.streak}</b>
+          </span>
+          <span title="Coins">
+            <Icon name="coin" size={16} /> <b className="num">{user.coins}</b>
+          </span>
+        </div>
       </div>
     </header>
   );

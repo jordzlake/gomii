@@ -2,10 +2,14 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { EffectSprite, Icon } from "./Sprite";
+import Diamond from "./Diamond";
+import Emoji from "./Emoji";
+import Icon from "./Icons";
+import { IconPicker, StatPicker } from "./Pickers";
+import Portal from "./Portal";
 import RewardOverlay, { Reward } from "./RewardOverlay";
 import { GOAL_POINTS_PER_STAT, STATS, StatKey } from "@/lib/stats";
-import { ICON_NAMES, IconName } from "@/data/sprites";
+import type { IconName } from "@/data/emoji";
 
 export type ClientGoal = {
   id: string;
@@ -16,6 +20,15 @@ export type ClientGoal = {
   completed: boolean;
 };
 
+const IDEAS = [
+  "Run a 10k",
+  "Hold a conversation in Spanish",
+  "Save three months of expenses",
+  "Cook 30 different dinners",
+  "Read 12 books this year",
+  "Learn to play five songs on guitar",
+];
+
 export default function GoalBoard({ goals }: { goals: ClientGoal[] }) {
   const router = useRouter();
   const [reward, setReward] = useState<Reward | null>(null);
@@ -25,6 +38,7 @@ export default function GoalBoard({ goals }: { goals: ClientGoal[] }) {
   const [icon, setIcon] = useState<IconName>("mountain");
   const [statKeys, setStatKeys] = useState<StatKey[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -46,136 +60,115 @@ export default function GoalBoard({ goals }: { goals: ClientGoal[] }) {
   }
 
   async function claim(goal: ClientGoal) {
+    setBusy(goal.id);
     const res = await fetch("/api/goals", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: goal.id }),
     });
+    setBusy(null);
     if (!res.ok) return;
     setReward({ ...(await res.json()), kind: "goal" });
     router.refresh();
   }
 
   async function remove(goal: ClientGoal) {
+    if (!window.confirm(`Delete the goal “${goal.title}”?`)) return;
+    setBusy(goal.id);
     await fetch(`/api/goals?id=${goal.id}`, { method: "DELETE" });
+    setBusy(null);
     router.refresh();
   }
 
   return (
     <>
-      <div className="stack">
+      <div className="stack stagger">
         {goals.map((g) => (
           <article key={g.id} className={`goal ${g.completed ? "goal--done" : ""}`}>
-            <div className="goal-head">
-              <div className="diamond diamond--sm" style={{ ["--tint" as string]: g.completed ? "var(--green)" : "var(--violet)" }}>
-                <Icon name={g.icon} size={30} />
+            <Diamond size={70} variant="tint" tint={g.completed ? "var(--good)" : "var(--special)"}>
+              <Emoji name={g.icon} size={34} animated={!g.completed} />
+            </Diamond>
+            <div>
+              <h3>{g.title}</h3>
+              {g.detail && <p>{g.detail}</p>}
+              <div className="chip-row" style={{ marginTop: 8 }}>
+                {g.statKeys.map((k) => {
+                  const s = STATS.find((x) => x.key === k);
+                  return s ? (
+                    <span key={k} className="gain" style={{ ["--c" as string]: s.colour }}>
+                      +{GOAL_POINTS_PER_STAT} {k}
+                    </span>
+                  ) : null;
+                })}
               </div>
-              <div>
-                <h3 style={{ fontFamily: "var(--body)", fontSize: 18 }}>{g.title}</h3>
-                {g.detail && <p className="muted" style={{ fontSize: 15, margin: "4px 0 0" }}>{g.detail}</p>}
-              </div>
-            </div>
-
-            <div className="chip-row">
-              {g.statKeys.map((k) => {
-                const s = STATS.find((x) => x.key === k)!;
-                return (
-                  <span key={k} className="chip" style={{ color: s.colour }}>
-                    +{GOAL_POINTS_PER_STAT} {k}
-                  </span>
-                );
-              })}
-            </div>
-
-            <div className="row">
-              {g.completed ? (
-                <span className="tiny" style={{ color: "var(--green)" }}>Claimed</span>
-              ) : (
-                <button className="btn btn--violet" onClick={() => claim(g)}>
-                  Claim reward
+              <div className="row">
+                {g.completed ? (
+                  <span className="label" style={{ color: "var(--good)" }}>Achieved</span>
+                ) : (
+                  <button className="btn btn--special btn--sm" disabled={busy === g.id} onClick={() => claim(g)}>
+                    <Icon name="check" size={16} /> I did it
+                  </button>
+                )}
+                <button className="btn btn--quiet btn--sm" disabled={busy === g.id} onClick={() => remove(g)}>
+                  <Icon name="trash" size={16} /> Delete
                 </button>
-              )}
-              <button className="btn btn--ghost" onClick={() => remove(g)}>Delete</button>
+              </div>
             </div>
           </article>
         ))}
 
         {goals.length === 0 && (
           <div className="empty">
-            <EffectSprite name="growth" stage={0} size={64} />
+            <Emoji name="plant" size={56} animated />
             <p>No long term goals yet. Set one that takes months, not minutes.</p>
           </div>
         )}
       </div>
 
-      <button className="btn btn--block btn--gold" style={{ marginTop: 16 }} onClick={() => setOpen((o) => !o)}>
-        {open ? "Close" : "Set a new goal"}
+      <button className="btn btn--block" style={{ marginTop: 16 }} onClick={() => setOpen((o) => !o)}>
+        <Icon name={open ? "close" : "plus"} size={16} /> {open ? "Close" : "Set a new goal"}
       </button>
 
       {open && (
         <form className="panel anim-rise" style={{ marginTop: 12 }} onSubmit={create}>
-          {error && <div className="error anim-shake" style={{ marginBottom: 12 }}>{error}</div>}
+          {error && <div className="note anim-shake" style={{ marginBottom: 14 }}>{error}</div>}
 
           <div className="field">
             <label htmlFor="g-title">The goal</label>
-            <input
-              id="g-title"
-              className="input"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Speak Japanese in a real conversation"
-              required
-            />
+            <input id="g-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Run a 10k" required />
+            <div className="chip-row">
+              {IDEAS.map((i) => (
+                <button type="button" key={i} className="chip" onClick={() => setTitle(i)}>
+                  {i}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="field">
             <label htmlFor="g-detail">Why it matters</label>
-            <textarea
-              id="g-detail"
-              className="textarea"
-              value={detail}
-              onChange={(e) => setDetail(e.target.value)}
-              placeholder="Trip to Osaka next spring."
-            />
+            <textarea id="g-detail" className="textarea" value={detail} onChange={(e) => setDetail(e.target.value)} placeholder="So I can do the charity run with my sister in spring." />
           </div>
 
           <div className="field">
-            <label>Stats it pays into</label>
-            <div className="toggle-grid">
-              {STATS.map((s) => (
-                <button
-                  type="button"
-                  key={s.key}
-                  className="toggle"
-                  aria-pressed={statKeys.includes(s.key)}
-                  style={{ ["--pick" as string]: s.colour }}
-                  onClick={() =>
-                    setStatKeys((v) => (v.includes(s.key) ? v.filter((x) => x !== s.key) : [...v, s.key]))
-                  }
-                >
-                  {s.key}
-                  <div style={{ fontSize: 8, opacity: 0.8 }}>+{GOAL_POINTS_PER_STAT}</div>
-                </button>
-              ))}
-            </div>
+            <span className="label">Stats it pays into</span>
+            <StatPicker value={statKeys} onChange={setStatKeys} points={GOAL_POINTS_PER_STAT} />
           </div>
 
           <div className="field">
-            <label>Icon</label>
-            <div className="avatar-picker" style={{ maxHeight: 170, gridTemplateColumns: "repeat(auto-fill, minmax(56px, 1fr))" }}>
-              {ICON_NAMES.map((n) => (
-                <button type="button" key={n} className="avatar-option" aria-pressed={n === icon} onClick={() => setIcon(n)}>
-                  <Icon name={n} size={34} />
-                </button>
-              ))}
-            </div>
+            <span className="label">Icon</span>
+            <IconPicker value={icon} onChange={setIcon} />
           </div>
 
-          <button className="btn btn--block btn--violet">Save goal</button>
+          <button className="btn btn--block btn--special">Save goal</button>
         </form>
       )}
 
-      {reward && <RewardOverlay reward={reward} onClose={() => setReward(null)} />}
+      {reward && (
+        <Portal>
+          <RewardOverlay reward={reward} onClose={() => setReward(null)} />
+        </Portal>
+      )}
     </>
   );
 }

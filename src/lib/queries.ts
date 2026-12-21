@@ -2,7 +2,8 @@ import { ObjectId } from "mongodb";
 import { getDb } from "./db";
 import { PRESET_TASKS, Repeat, Task, isAvailable } from "./tasks";
 import { Difficulty, StatBlock, emptyStats, statTotal } from "./stats";
-import { IconName } from "@/data/sprites";
+import { IconName, isIcon } from "@/data/emoji";
+import { bookTask, findBook } from "./books";
 
 export type CustomTaskDoc = {
   _id: ObjectId;
@@ -53,7 +54,7 @@ export async function customTasks(userId: string): Promise<Task[]> {
     key: `c_${d._id.toString()}`,
     title: d.title,
     category: d.category,
-    icon: d.icon,
+    icon: isIcon(d.icon) ? d.icon : "sparkles",
     levelUnlocked: 1,
     repeat: d.repeat,
     difficulty: d.difficulty,
@@ -110,6 +111,10 @@ export async function allTasksFor(userId: string, level: number, hiddenKeys: str
 }
 
 export async function findTask(userId: string, key: string): Promise<Task | null> {
+  if (key.startsWith("b_")) {
+    const book = await findBook(key);
+    return book ? bookTask(book) : null;
+  }
   if (key.startsWith("c_")) {
     const id = key.slice(2);
     if (!ObjectId.isValid(id)) return null;
@@ -120,7 +125,7 @@ export async function findTask(userId: string, key: string): Promise<Task | null
       key,
       title: d.title,
       category: d.category,
-      icon: d.icon,
+      icon: isIcon(d.icon) ? d.icon : "sparkles",
       levelUnlocked: 1,
       repeat: d.repeat,
       difficulty: d.difficulty,

@@ -2,32 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Icon } from "./Sprite";
-import { DIFFICULTY, Difficulty, STATS, StatKey } from "@/lib/stats";
-import { REPEAT_LABEL, Repeat } from "@/lib/tasks";
-import { ICON_NAMES, IconName } from "@/data/sprites";
-
-const REPEATS = Object.keys(REPEAT_LABEL) as Repeat[];
-const DIFFS = Object.keys(DIFFICULTY) as Difficulty[];
-
-function IconChooser({ value, onChange }: { value: IconName; onChange: (i: IconName) => void }) {
-  return (
-    <div className="avatar-picker" style={{ maxHeight: 190, gridTemplateColumns: "repeat(auto-fill, minmax(56px, 1fr))" }}>
-      {ICON_NAMES.map((n) => (
-        <button
-          type="button"
-          key={n}
-          className="avatar-option"
-          aria-pressed={n === value}
-          onClick={() => onChange(n)}
-          title={n}
-        >
-          <Icon name={n} size={34} />
-        </button>
-      ))}
-    </div>
-  );
-}
+import Diamond from "./Diamond";
+import Emoji from "./Emoji";
+import { DifficultyPicker, IconPicker, RepeatPicker, StatPicker } from "./Pickers";
+import { DIFFICULTY, Difficulty, STATS, StatKey, XP_PER_POINT } from "@/lib/stats";
+import { REPEAT_LABEL, type Repeat } from "@/lib/taskMeta";
+import type { IconName } from "@/data/emoji";
 
 export function TaskForm({ categories }: { categories: string[] }) {
   const router = useRouter();
@@ -35,17 +15,14 @@ export function TaskForm({ categories }: { categories: string[] }) {
   const [category, setCategory] = useState(categories[0] ?? "Custom");
   const [difficulty, setDifficulty] = useState<Difficulty>("medium");
   const [repeat, setRepeat] = useState<Repeat>("daily");
-  const [icon, setIcon] = useState<IconName>("checklist");
+  const [icon, setIcon] = useState<IconName>("sparkles");
   const [statKeys, setStatKeys] = useState<StatKey[]>(["SKI"]);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const points = DIFFICULTY[difficulty].points;
-
-  function toggleStat(k: StatKey) {
-    setStatKeys((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
-  }
+  const d = DIFFICULTY[difficulty];
+  const total = d.points * statKeys.length;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -64,28 +41,32 @@ export function TaskForm({ categories }: { categories: string[] }) {
     setTitle("");
     setDone(true);
     router.refresh();
-    setTimeout(() => setDone(false), 2500);
+    setTimeout(() => setDone(false), 2600);
   }
 
   return (
     <form className="panel" onSubmit={submit}>
-      {error && <div className="error anim-shake" style={{ marginBottom: 12 }}>{error}</div>}
-      {done && (
-        <div className="error anim-pop" style={{ borderColor: "var(--green)", background: "rgba(54,184,107,.14)", marginBottom: 12 }}>
-          Saved. It is on your quest board now.
+      {/* Live preview of the card being made. */}
+      <div className="row" style={{ marginBottom: 18, flexWrap: "nowrap" }}>
+        <Diamond size={84} variant="tint" tint={d.colour}>
+          <Emoji name={icon} size={40} animated />
+        </Diamond>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 800, fontSize: 16 }}>{title || "Your new task"}</div>
+          <div className="row" style={{ gap: 8, marginTop: 4 }}>
+            <span className="chip" style={{ ["--c" as string]: d.colour }}>{d.label}</span>
+            <span className="chip">{REPEAT_LABEL[repeat]}</span>
+            <span className="chip">+{total * XP_PER_POINT} XP</span>
+          </div>
         </div>
-      )}
+      </div>
+
+      {error && <div className="note anim-shake" style={{ marginBottom: 14 }}>{error}</div>}
+      {done && <div className="note note--good anim-pop" style={{ marginBottom: 14 }}>Saved. It is on your quest board now.</div>}
 
       <div className="field">
-        <label htmlFor="t-title">What is the task</label>
-        <input
-          id="t-title"
-          className="input"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Run 5k without stopping"
-          required
-        />
+        <label htmlFor="t-title">Task</label>
+        <input id="t-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Practise guitar for 20 minutes" required />
       </div>
 
       <div className="field">
@@ -98,63 +79,30 @@ export function TaskForm({ categories }: { categories: string[] }) {
       </div>
 
       <div className="field">
-        <label>Difficulty</label>
-        <div className="toggle-grid">
-          {DIFFS.map((d) => (
-            <button
-              type="button"
-              key={d}
-              className="toggle"
-              aria-pressed={difficulty === d}
-              style={{ ["--pick" as string]: DIFFICULTY[d].colour }}
-              onClick={() => setDifficulty(d)}
-            >
-              {DIFFICULTY[d].label}
-              <div style={{ fontSize: 8, opacity: 0.8 }}>+{DIFFICULTY[d].points}</div>
-            </button>
-          ))}
-        </div>
+        <span className="label">Difficulty</span>
+        <DifficultyPicker value={difficulty} onChange={setDifficulty} />
       </div>
 
       <div className="field">
-        <label>How often</label>
-        <div className="toggle-grid">
-          {REPEATS.map((r) => (
-            <button type="button" key={r} className="toggle" aria-pressed={repeat === r} onClick={() => setRepeat(r)}>
-              {REPEAT_LABEL[r]}
-            </button>
-          ))}
-        </div>
+        <span className="label">How often</span>
+        <RepeatPicker value={repeat} onChange={setRepeat} />
       </div>
 
       <div className="field">
-        <label>Which stats it raises</label>
-        <div className="toggle-grid">
-          {STATS.map((s) => (
-            <button
-              type="button"
-              key={s.key}
-              className="toggle"
-              aria-pressed={statKeys.includes(s.key)}
-              style={{ ["--pick" as string]: s.colour }}
-              onClick={() => toggleStat(s.key)}
-            >
-              {s.key}
-              <div style={{ fontSize: 8, opacity: 0.8 }}>+{points}</div>
-            </button>
-          ))}
-        </div>
-        <span className="tiny muted">
-          Each stat you pick gains {points} {points === 1 ? "point" : "points"} every time you finish this.
+        <span className="label">Stats it raises</span>
+        <StatPicker value={statKeys} onChange={setStatKeys} points={d.points} />
+        <span className="faint" style={{ fontSize: 13 }}>
+          Each stat you pick gains {d.points} {d.points === 1 ? "point" : "points"} every time.{" "}
+          {statKeys.length > 0 && `That is ${STATS.filter((s) => statKeys.includes(s.key)).map((s) => s.key).join(", ")}.`}
         </span>
       </div>
 
       <div className="field">
-        <label>Icon</label>
-        <IconChooser value={icon} onChange={setIcon} />
+        <span className="label">Icon</span>
+        <IconPicker value={icon} onChange={setIcon} />
       </div>
 
-      <button className="btn btn--block btn--gold" disabled={busy}>
+      <button className="btn btn--block btn--easy" disabled={busy}>
         {busy ? "Saving" : "Add task"}
       </button>
     </form>
@@ -185,21 +133,14 @@ export function CategoryForm() {
 
   return (
     <form className="panel" onSubmit={submit}>
-      {error && <div className="error anim-shake" style={{ marginBottom: 12 }}>{error}</div>}
+      {error && <div className="note anim-shake" style={{ marginBottom: 14 }}>{error}</div>}
       <div className="field">
         <label htmlFor="c-name">Category name</label>
-        <input
-          id="c-name"
-          className="input"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Guitar"
-          required
-        />
+        <input id="c-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Guitar" required />
       </div>
       <div className="field">
-        <label>Icon</label>
-        <IconChooser value={icon} onChange={setIcon} />
+        <span className="label">Icon</span>
+        <IconPicker value={icon} onChange={setIcon} />
       </div>
       <button className="btn btn--block">Add category</button>
     </form>

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 372 120" width="372" height="120" role="img" aria-label="gomii">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1ba3cf"/>
+      <stop offset="1" stop-color="#7650cf"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke-linejoin="miter">
+    <path d="M60 8 112 60 60 112 8 60Z" stroke="#3a3c58" stroke-width="3"/>
+    <path d="M60 22 98 60 60 98 22 60Z" stroke="#b9bbd0" stroke-width="1.5"/>
+  </g>
+  <path d="M60 40 80 60 60 80 40 60Z" fill="url(#g)"/>
+  <g fill="none" stroke="#3a3c58" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="163" cy="64" r="21"/>
+    <path d="M184 43V92a16 16 0 0 1-16 16h-14"/>
+    <circle cx="225" cy="64" r="21"/>
+    <path d="M262 85V56M262 58a12.5 12.5 0 0 1 25 0v27M287 58a12.5 12.5 0 0 1 25 0v27"/>
+    <path d="M334 52v33M357 52v33"/>
+  </g>
+  <path d="M334 28 341 35 334 42 327 35Z" fill="#e5464f"/>
+  <path d="M357 28 364 35 357 42 350 35Z" fill="#1ba3cf"/>
+</svg>

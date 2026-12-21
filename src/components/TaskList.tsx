@@ -1,219 +1,164 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
-import gsap from "gsap";
-import { Icon } from "./Sprite";
-import RewardOverlay, { Reward } from "./RewardOverlay";
-import TaskEditor from "./TaskEditor";
+import Diamond from "./Diamond";
+import Emoji from "./Emoji";
+import Icon from "./Icons";
+import { useTaskFlow } from "./useTaskFlow";
 import { DIFFICULTY, STATS, StatKey } from "@/lib/stats";
-import { REPEAT_LABEL, nextResetLabel } from "@/lib/tasks";
-import { CATEGORY_ICONS, IconName } from "@/data/sprites";
+import { REPEAT_LABEL, nextResetLabel, type ClientTask } from "@/lib/taskMeta";
+import { CATEGORY_ICONS } from "@/data/emoji";
 
-export type ClientTask = {
-  key: string;
-  title: string;
-  category: string;
-  icon: IconName;
-  levelUnlocked: number;
-  repeat: keyof typeof REPEAT_LABEL;
-  difficulty: keyof typeof DIFFICULTY;
-  stats: Record<string, number>;
-  points: number;
-  custom: boolean;
-  available: boolean;
-  unlocked: boolean;
-  hidden: boolean;
-};
+export type { ClientTask };
+
+function order(t: ClientTask) {
+  if (!t.unlocked) return 3;
+  if (!t.available) return 2;
+  return t.custom ? 0 : 1;
+}
 
 export default function TaskList({
   tasks,
   emptyLine = "Nothing here yet.",
   showFilters = false,
-  deletable = false,
-  manageable = false,
+  categories = [],
+  limit,
 }: {
   tasks: ClientTask[];
   emptyLine?: string;
   showFilters?: boolean;
-  deletable?: boolean;
-  /** Adds the hide, unhide and edit controls. */
-  manageable?: boolean;
+  /** Category names offered in the editor. */
+  categories?: string[];
+  /** Show this many, with a button for the rest. */
+  limit?: number;
 }) {
-  const router = useRouter();
-  const [reward, setReward] = useState<Reward | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [category, setCategory] = useState<string>("All");
+  const flow = useTaskFlow({ categories });
+  const [category, setCategory] = useState("All");
+  const [stat, setStat] = useState<StatKey | "All">("All");
   const [query, setQuery] = useState("");
-  const [editing, setEditing] = useState<ClientTask | null>(null);
+  const [showAll, setShowAll] = useState(false);
 
-  const categories = useMemo(
-    () => ["All", ...Array.from(new Set(tasks.map((t) => t.category))).sort()],
-    [tasks]
-  );
+  const cats = useMemo(() => ["All", ...Array.from(new Set(tasks.map((t) => t.category))).sort()], [tasks]);
 
-  const visible = tasks.filter(
-    (t) =>
-      (category === "All" || t.category === category) &&
-      (query.trim() === "" || t.title.toLowerCase().includes(query.trim().toLowerCase()))
-  );
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return tasks
+      .filter(
+        (t) =>
+          (category === "All" || t.category === category) &&
+          (stat === "All" || (t.stats[stat] ?? 0) > 0) &&
+          (q === "" || t.title.toLowerCase().includes(q) || t.category.toLowerCase().includes(q))
+      )
+      .sort((a, b) => order(a) - order(b) || a.levelUnlocked - b.levelUnlocked);
+  }, [tasks, category, stat, query]);
 
-  async function complete(task: ClientTask) {
-    setBusy(task.key);
-    const res = await fetch("/api/complete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ key: task.key }),
-    });
-    setBusy(null);
-    if (!res.ok) {
-      const el = document.getElementById(`task-${task.key}`);
-      el?.classList.add("anim-shake");
-      setTimeout(() => el?.classList.remove("anim-shake"), 500);
-      return;
-    }
-    const data = await res.json();
-    const el = document.getElementById(`task-${task.key}`);
-    if (el) {
-      gsap.to(el, { scale: 0.96, opacity: 0.45, duration: 0.25, ease: "power2.out" });
-    }
-    setReward({ ...data, kind: "task" });
-    router.refresh();
-  }
-
-  async function setHidden(task: ClientTask, hidden: boolean) {
-    setBusy(task.key);
-    await fetch("/api/tasks/hidden", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ key: task.key, hidden }),
-    });
-    setBusy(null);
-    router.refresh();
-  }
-
-  async function remove(task: ClientTask) {
-    setBusy(task.key);
-    await fetch(`/api/tasks?key=${encodeURIComponent(task.key)}`, { method: "DELETE" });
-    setBusy(null);
-    router.refresh();
-  }
+  const shown = limit && !showAll ? visible.slice(0, limit) : visible;
 
   return (
     <>
       {showFilters && (
-        <>
-          <input
-            className="input"
-            placeholder="Search tasks"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            style={{ marginBottom: 10 }}
-          />
-          <div className="filters">
-            {categories.map((c) => (
+        <div style={{ marginBottom: 12 }}>
+          <label className="search" style={{ display: "block", marginBottom: 10 }}>
+            <span className="sr-only">Search tasks</span>
+            <Icon name="search" />
+            <input
+              className="input"
+              placeholder="Search tasks, e.g. cook, sew, budget"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <div className="filters" role="group" aria-label="Filter by stat">
+            <button className="filter" aria-pressed={stat === "All"} onClick={() => setStat("All")}>
+              All stats
+            </button>
+            {STATS.map((s) => (
               <button
-                key={c}
+                key={s.key}
                 className="filter"
-                aria-pressed={category === c}
-                onClick={() => setCategory(c)}
+                style={{ ["--c" as string]: s.colour }}
+                aria-pressed={stat === s.key}
+                onClick={() => setStat(stat === s.key ? "All" : s.key)}
+                title={s.meaning}
               >
-                {c !== "All" && <Icon name={CATEGORY_ICONS[c] ?? "checklist"} size={18} />}
+                {s.name}
+              </button>
+            ))}
+          </div>
+          <div className="filters" role="group" aria-label="Filter by category">
+            {cats.map((c) => (
+              <button key={c} className="filter" aria-pressed={category === c} onClick={() => setCategory(c)}>
+                {c !== "All" && <Emoji name={CATEGORY_ICONS[c] ?? "sparkles"} size={16} />}
                 {c}
               </button>
             ))}
           </div>
-        </>
+        </div>
       )}
 
-      {visible.length === 0 ? (
+      {shown.length === 0 ? (
         <div className="empty">
-          <Icon name="hourglass" size={64} />
+          <Emoji name="hourglass" size={44} animated />
           <p>{emptyLine}</p>
         </div>
       ) : (
-        <div className="stack">
-          {visible.map((t) => {
+        <div className="stack stagger" key={`${category}-${stat}`}>
+          {shown.map((t) => {
             const d = DIFFICULTY[t.difficulty];
+            const gains = STATS.filter((s) => (t.stats[s.key] ?? 0) > 0);
+            const done = t.unlocked && !t.available;
             return (
-              <article
+              <button
                 key={t.key}
-                id={`task-${t.key}`}
-                className={`task ${!t.unlocked ? "task--locked" : ""} ${
-                  t.unlocked && !t.available ? "task--done" : ""
-                } ${t.hidden ? "task--hidden" : ""}`}
+                className={`trow ${!t.unlocked ? "trow--locked" : ""} ${done ? "trow--done" : ""} ${t.hidden ? "trow--hidden" : ""}`}
+                onClick={() => flow.open(t)}
               >
-                <div className="diamond diamond--sm" style={{ ["--tint" as string]: d.colour }}>
-                  <Icon name={t.icon} size={30} />
-                </div>
-
-                <div>
-                  <h3>{t.title}</h3>
-                  <div className="chip-row" style={{ marginTop: 8 }}>
-                    <span className={`chip chip--${t.difficulty}`}>{d.label}</span>
-                    <span className="chip">{REPEAT_LABEL[t.repeat]}</span>
-                    <span className="chip">{t.category}</span>
-                    {!t.unlocked && <span className="chip chip--locked">Level {t.levelUnlocked}</span>}
-                  </div>
-
-                  <div className="chip-row" style={{ marginTop: 6 }}>
-                    {STATS.filter((s) => (t.stats[s.key] ?? 0) > 0).map((s) => (
-                      <span key={s.key} className="chip" style={{ color: s.colour }}>
-                        +{t.stats[s.key as StatKey]} {s.key}
+                <Diamond size={58} variant="tint" tint={d.colour}>
+                  <Emoji name={t.icon} size={28} />
+                </Diamond>
+                <span>
+                  <span className="trow-title">{t.title}</span>
+                  <span className="trow-meta">
+                    <span>{REPEAT_LABEL[t.repeat]}</span>
+                    {gains.map((s) => (
+                      <span key={s.key} className="gain" style={{ ["--c" as string]: s.colour }}>
+                        +{t.stats[s.key]} {s.key}
                       </span>
                     ))}
-                  </div>
-
-                  <div className="task-actions">
-                    {t.unlocked && t.available ? (
-                      <button
-                        className="btn btn--green"
-                        disabled={busy === t.key}
-                        onClick={() => complete(t)}
-                      >
-                        {busy === t.key ? "Saving" : "Mark done"}
-                      </button>
-                    ) : (
-                      <span className="tiny muted" style={{ alignSelf: "center" }}>
-                        {t.unlocked ? nextResetLabel(t.repeat) : `Unlocks at level ${t.levelUnlocked}`}
+                    {!t.unlocked && <span>Level {t.levelUnlocked}</span>}
+                    {done && <span style={{ color: "var(--good)" }}>{nextResetLabel(t.repeat)}</span>}
+                  </span>
+                </span>
+                <span className="trow-end">
+                  {!t.unlocked ? (
+                    <Diamond size={46} variant="ghost">
+                      <Icon name="lock" size={16} />
+                    </Diamond>
+                  ) : done ? (
+                    <Diamond size={46} variant="solid" tint="var(--good)">
+                      <Icon name="check" size={18} />
+                    </Diamond>
+                  ) : (
+                    <Diamond size={46} variant="solid" tint={d.colour}>
+                      <span className="dia-num" style={{ fontSize: 17 }}>
+                        {t.points}
                       </span>
-                    )}
-                    {manageable && t.custom && (
-                      <button className="btn btn--ghost" onClick={() => setEditing(t)}>
-                        Edit
-                      </button>
-                    )}
-                    {manageable && (
-                      <button
-                        className="btn btn--ghost"
-                        disabled={busy === t.key}
-                        onClick={() => setHidden(t, !t.hidden)}
-                      >
-                        {t.hidden ? "Unhide" : "Hide"}
-                      </button>
-                    )}
-                    {deletable && t.custom && (
-                      <button className="btn btn--ghost" onClick={() => remove(t)}>
-                        Delete
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </article>
+                    </Diamond>
+                  )}
+                </span>
+              </button>
             );
           })}
         </div>
       )}
 
-      {editing && (
-        <TaskEditor
-          task={editing}
-          categories={categories.filter((c) => c !== "All")}
-          onClose={() => setEditing(null)}
-        />
+      {limit && visible.length > limit && (
+        <button className="btn btn--ghost btn--block" style={{ marginTop: 12 }} onClick={() => setShowAll((s) => !s)}>
+          {showAll ? "Show fewer" : `Show all ${visible.length}`}
+        </button>
       )}
 
-      {reward && <RewardOverlay reward={reward} onClose={() => setReward(null)} />}
+      {flow.ui}
     </>
   );
 }

@@ -1,27 +1,23 @@
 import type { Metadata, Viewport } from "next";
 import "@/styles/tokens.css";
 import "@/styles/base.css";
+import "@/styles/motion.css";
 import "@/styles/components.css";
-import "@/styles/animations.css";
 import "@/styles/screens.css";
-import "@/styles/friends.css";
-import "@/styles/tasks.css";
 import ServiceWorker from "@/components/ServiceWorker";
 
 export const metadata: Metadata = {
   title: "gomii — level up your real life",
-  description:
-    "A gamified life tracker: finish real tasks, grow eight stats, and take your character to level 100.",
+  description: "Small, real tasks that grow eight stats: cook, learn, move, save, connect. A fresh hand of tasks every day.",
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "gomii" },
-  icons: { icon: "/icons/icon-192.png", apple: "/icons/icon-192.png" },
+  appleWebApp: { capable: true, statusBarStyle: "default", title: "gomii" },
+  icons: { icon: "/icons/icon-192.png", apple: "/icons/icon-180.png" },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#071426",
+  themeColor: "#f3f4f8",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
   viewportFit: "cover",
 };
 
@@ -32,7 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Pixelify+Sans:wght@400..700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Exo+2:wght@200;300;400;500;600;700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&family=Noto+Color+Emoji&display=swap"
           rel="stylesheet"
         />
       </head>

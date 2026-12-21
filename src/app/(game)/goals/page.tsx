@@ -3,6 +3,7 @@ import { goalsFor } from "@/lib/queries";
 import TopBar from "@/components/TopBar";
 import GoalBoard, { ClientGoal } from "@/components/GoalBoard";
 import { GOAL_POINTS_PER_STAT } from "@/lib/stats";
+import { isIcon } from "@/data/emoji";
 
 export const dynamic = "force-dynamic";
 
@@ -13,16 +14,16 @@ export default async function GoalsPage() {
     id: g._id.toString(),
     title: g.title,
     detail: g.detail,
-    icon: g.icon,
+    icon: isIcon(g.icon) ? g.icon : "mountain",
     statKeys: g.statKeys,
     completed: g.completed,
   }));
 
   return (
     <>
-      <TopBar user={user} title="Long term goals" />
-      <p className="muted" style={{ fontSize: 15, marginBottom: 14 }}>
-        Goals are the big ones. Finishing a goal pays {GOAL_POINTS_PER_STAT} points into every stat you tag it with.
+      <TopBar user={user} title="Goals" />
+      <p className="muted" style={{ fontSize: 15, margin: "6px 0 18px" }}>
+        The big ones, months not minutes. Finishing a goal pays {GOAL_POINTS_PER_STAT} points into every stat you tag.
       </p>
       <GoalBoard goals={goals} />
     </>

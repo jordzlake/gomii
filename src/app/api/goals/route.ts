@@ -12,9 +12,10 @@ import {
   applyXp,
   coinsFor,
   emptyStats,
+  lifetimeXp,
   statTotal,
 } from "@/lib/stats";
-import { ICONS, IconName } from "@/data/sprites";
+import { IconName, isIcon } from "@/data/emoji";
 import { GoalDoc } from "@/lib/queries";
 
 export async function POST(req: Request) {
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
   const body = await req.json();
   const title = String(body.title ?? "").trim();
   const detail = String(body.detail ?? "").trim();
-  const icon = (body.icon in ICONS ? body.icon : "mountain") as IconName;
+  const icon = (isIcon(body.icon) ? body.icon : "mountain") as IconName;
   const statKeys: StatKey[] = (Array.isArray(body.statKeys) ? body.statKeys : []).filter(
     (k: string): k is StatKey => (STAT_KEYS as string[]).includes(k)
   );
@@ -95,7 +96,7 @@ export async function PATCH(req: Request) {
     }),
   ]);
 
-  return NextResponse.json({ title: goal.title, stats, xp, coins, level, levelsGained, streak: user.streak });
+  return NextResponse.json({ title: goal.title, stats, xp, coins, level, levelsGained, streak: user.streak, totalXp: lifetimeXp(level, newXp) });
 }
 
 export async function DELETE(req: Request) {

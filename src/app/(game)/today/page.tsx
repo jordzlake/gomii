@@ -1,78 +1,130 @@
+import Link from "next/link";
 import { currentUser } from "@/lib/auth";
-import { allTasksFor, recentCompletions } from "@/lib/queries";
-import Hero from "@/components/Hero";
+import { getDb } from "@/lib/db";
+import { customTasks, decorate, lastCompletions, recentCompletions, userCategories } from "@/lib/queries";
+import { topBooks } from "@/lib/books";
+import { doneToday, ensureDraw, weakestStats } from "@/lib/draw";
+import { isAvailable, periodStart, PRESET_CATEGORIES, type ClientTask } from "@/lib/tasks";
+import { DECK_BONUS, FREE_SWAPS, SWAP_COST, emptyStats, lifetimeXp } from "@/lib/stats";
+import { getAvatar } from "@/data/emoji";
 import TopBar from "@/components/TopBar";
+import Hero from "@/components/Hero";
+import DrawDeck from "@/components/DrawDeck";
 import TaskList from "@/components/TaskList";
-import { Icon } from "@/components/Sprite";
-import { periodStart } from "@/lib/tasks";
+import Emoji from "@/components/Emoji";
+import Diamond from "@/components/Diamond";
 
 export const dynamic = "force-dynamic";
 
+function ago(d: Date) {
+  const mins = Math.round((Date.now() - new Date(d).getTime()) / 60000);
+  if (mins < 1) return "now";
+  if (mins < 60) return `${mins}m`;
+  const h = Math.round(mins / 60);
+  if (h < 24) return `${h}h`;
+  return `${Math.round(h / 24)}d`;
+}
+
 export default async function TodayPage() {
   const user = (await currentUser())!;
-  const { preset, custom } = await allTasksFor(user.id, user.level, user.hiddenTasks ?? []);
-  const history = await recentCompletions(user.id, 8);
+  const stats = { ...emptyStats(), ...user.stats };
+  const db = await getDb();
 
-  const startOfDay = periodStart("daily")!;
-  const doneToday = history.filter((c) => new Date(c.completedAt) >= startOfDay).length;
+  const [last, custom, history, books, mine, doneTodayCount, completedCount] = await Promise.all([
+    lastCompletions(user.id),
+    customTasks(user.id),
+    recentCompletions(user.id, 6),
+    topBooks(),
+    userCategories(user.id),
+    db.collection("completions").countDocuments({ userId: user.id, completedAt: { $gte: periodStart("daily")! } }),
+    db.collection("completions").countDocuments({ userId: user.id }),
+  ]);
 
-  const repeating = [...custom, ...preset].filter((t) => t.repeat !== "once" && t.unlocked && !t.hidden);
-  const dueNow = repeating.filter((t) => t.available);
+  const hidden = new Set(user.hiddenTasks ?? []);
+  const { draw, cards } = await ensureDraw(user, { level: user.level, stats, last, hidden, books });
+  const weakest = weakestStats(stats);
 
-  // A short rotating shortlist of one-off tasks at the player's level.
-  const shortlist = preset
-    .filter((t) => t.repeat === "once" && t.available && !t.hidden)
-    .sort((a, b) => b.levelUnlocked - a.levelUnlocked)
-    .slice(0, 6);
+  const hand: ClientTask[] = cards.map((t) => ({
+    ...t,
+    unlocked: true,
+    available: isAvailable(t.repeat, last[t.key] ?? null),
+    hidden: hidden.has(t.key),
+    done: doneToday(t.key, last),
+    inDraw: true,
+    focus: weakest.slice(0, 2).some((k) => (t.stats[k] ?? 0) > 0),
+  }));
+
+  const routines = decorate(custom, user.level, last, hidden).filter((t) => !t.hidden);
+  const categories = Array.from(new Set([...mine.map((c) => c.name), ...PRESET_CATEGORIES, "Custom"]));
+  const avatar = getAvatar(user.avatarId);
+  const freeLeft = Math.max(0, FREE_SWAPS - draw.swaps);
 
   return (
     <>
-      <TopBar user={user} title="gomii" />
+      <TopBar user={user} title="Today" />
 
       <Hero
         name={user.username}
-        avatarId={user.avatarId}
+        tint={avatar.tint}
         level={user.level}
         xp={user.xp}
+        totalXp={lifetimeXp(user.level, user.xp)}
         streak={user.streak}
-        doneToday={doneToday}
-        dueToday={dueNow.length + doneToday}
+        coins={user.coins}
+        doneToday={doneTodayCount}
+        drawDone={hand.filter((c) => c.done).length}
+        drawSize={hand.length}
+        completedCount={completedCount}
+        focus={weakest[0]}
       />
 
       <div className="section-head">
-        <h2>On repeat</h2>
-        <span>{dueNow.length} waiting</span>
+        <h2>Today&apos;s draw</h2>
+        <span>{freeLeft > 0 ? `${freeLeft} free ${freeLeft === 1 ? "swap" : "swaps"}` : "swaps cost coins"}</span>
       </div>
-      <TaskList
-        tasks={JSON.parse(JSON.stringify(dueNow))}
-        manageable
-        emptyLine="Every repeating task is done. Come back when the timer rolls over."
+      <DrawDeck
+        cards={JSON.parse(JSON.stringify(hand))}
+        swaps={draw.swaps}
+        freeSwaps={FREE_SWAPS}
+        swapCost={SWAP_COST}
+        bonusClaimed={draw.bonus}
+        bonusXp={DECK_BONUS.xp}
       />
 
       <div className="section-head">
-        <h2>Try one of these</h2>
-        <span>level {user.level}</span>
+        <h2>Your routines</h2>
+        <span>{routines.filter((t) => t.available).length} waiting</span>
       </div>
-      <TaskList tasks={JSON.parse(JSON.stringify(shortlist))} manageable emptyLine="Level up to unlock more tasks." />
+      {routines.length === 0 ? (
+        <div className="empty">
+          <Emoji name="sparkles" size={44} animated />
+          <p>Tasks you make yourself live here, next to the daily draw.</p>
+          <Link href="/create" className="btn btn--sm" style={{ marginTop: 6 }}>Make one</Link>
+        </div>
+      ) : (
+        <TaskList tasks={JSON.parse(JSON.stringify(routines))} categories={categories} limit={6} />
+      )}
 
       <div className="section-head">
         <h2>Recently done</h2>
       </div>
       {history.length === 0 ? (
         <div className="empty">
-          <Icon name="hourglass" size={64} />
-          <p>Your log is empty. Finish anything above to start it.</p>
+          <Emoji name="hourglass" size={44} animated />
+          <p>Your log is empty. Tap a card above to start it.</p>
         </div>
       ) : (
-        <div className="ledger">
+        <div className="ledger stagger">
           {history.map((c) => (
             <div className="ledger-row" key={c._id.toString()}>
-              <Icon name="checklist" size={32} />
+              <Diamond size={40} variant="solid" tint="var(--good)">
+                <span style={{ fontSize: 13 }}>✓</span>
+              </Diamond>
               <div>
                 {c.title}
-                <small>{c.category}</small>
+                <small>{c.category} · {ago(c.completedAt)} ago</small>
               </div>
-              <span className="tiny" style={{ color: "var(--gold)" }}>+{c.xp} XP</span>
+              <span className="num">+{c.xp} XP</span>
             </div>
           ))}
         </div>

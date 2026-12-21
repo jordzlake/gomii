@@ -2,26 +2,28 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { iconSrc, IconName } from "@/data/sprites";
+import Icon, { IconKey } from "./Icons";
 
-const ITEMS: { href: string; label: string; icon: IconName }[] = [
-  { href: "/today", label: "Today", icon: "calendar" },
-  { href: "/quests", label: "Quests", icon: "checklist" },
-  { href: "/create", label: "Create", icon: "pencil" },
-  { href: "/goals", label: "Goals", icon: "target" },
-  { href: "/friends", label: "Friends", icon: "people" },
-  { href: "/character", label: "You", icon: "brain" },
+const ITEMS: { href: string; label: string; icon: IconKey }[] = [
+  { href: "/today", label: "Today", icon: "today" },
+  { href: "/quests", label: "Quests", icon: "quests" },
+  { href: "/create", label: "Create", icon: "create" },
+  { href: "/goals", label: "Goals", icon: "goals" },
+  { href: "/friends", label: "Friends", icon: "friends" },
+  { href: "/character", label: "You", icon: "you" },
 ];
 
 export default function Nav({ friendAlerts = 0 }: { friendAlerts?: number }) {
   const path = usePathname();
+  const idx = Math.max(0, ITEMS.findIndex((i) => path.startsWith(i.href)));
+
   return (
-    <nav className="nav">
-      <div className="nav-inner">
-        {ITEMS.map((i) => (
-          <Link key={i.href} href={i.href} className="nav-item" data-active={path.startsWith(i.href)}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={iconSrc(i.icon)} alt="" width={26} height={26} />
+    <nav className="nav" aria-label="Main">
+      <div className="nav-inner" style={{ ["--idx" as string]: idx }}>
+        <span className="nav-glider" aria-hidden="true" />
+        {ITEMS.map((i, n) => (
+          <Link key={i.href} href={i.href} className="nav-item" data-active={n === idx} aria-current={n === idx ? "page" : undefined}>
+            <Icon name={i.icon} />
             {i.label}
             {i.href === "/friends" && friendAlerts > 0 && (
               <span className="badge" aria-label={`${friendAlerts} new friend achievements`}>
