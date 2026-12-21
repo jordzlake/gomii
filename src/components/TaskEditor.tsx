@@ -7,7 +7,7 @@ import AiLine from "./AiLine";
 import { useLockedStats } from "./useLockedStats";
 import { useAllocation } from "./useAllocation";
 import { DifficultyPicker, IconPicker, RepeatPicker, StatPicker } from "./Pickers";
-import { DIFFICULTY, Difficulty, STATS, StatKey } from "@/lib/stats";
+import { DIFFICULTY, Difficulty, STATS } from "@/lib/stats";
 import type { ClientTask, Repeat } from "@/lib/taskMeta";
 import type { IconName } from "@/data/emoji";
 
@@ -28,10 +28,10 @@ export default function TaskEditor({
   const [icon, setIcon] = useState<IconName>(task.icon);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Wisp's stats follow the task's name; the player's extra picks carry over.
+  // Wisp picks the stats from the task's name; players can't change them.
   const { alloc, thinking } = useAllocation(title);
   const stats = useLockedStats(
-    alloc,
+    thinking ? null : alloc,
     STATS.filter((s) => (task.stats[s.key] ?? 0) > 0).map((s) => s.key)
   );
   const statKeys = stats.value;
@@ -111,9 +111,6 @@ export default function TaskEditor({
           <span className="label">Stats it raises</span>
           <StatPicker
             value={statKeys}
-            onChange={stats.onChange}
-            locked={stats.locked}
-            max={stats.max}
             waiting={!alloc && thinking}
             points={DIFFICULTY[difficulty].points}
           />

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { quip } from "@/lib/quips";
 import AiLine from "./AiLine";
 import { useAllocation } from "./useAllocation";
 import { useLockedStats } from "./useLockedStats";
@@ -8,7 +9,7 @@ import { useRouter } from "next/navigation";
 import Diamond from "./Diamond";
 import Emoji from "./Emoji";
 import { DifficultyPicker, IconPicker, RepeatPicker, StatPicker } from "./Pickers";
-import { DIFFICULTY, Difficulty, STATS, StatKey, XP_PER_POINT } from "@/lib/stats";
+import { DIFFICULTY, Difficulty, XP_PER_POINT } from "@/lib/stats";
 import { REPEAT_LABEL, type Repeat } from "@/lib/taskMeta";
 import type { IconName } from "@/data/emoji";
 
@@ -65,6 +66,15 @@ export function TaskForm({ categories }: { categories: string[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alloc]);
 
+  // Once per new task, Wisp might cheer about what you're typing.
+  const cheered = useRef(false);
+  useEffect(() => {
+    if (!alloc || cheered.current || title.trim().length < 8) return;
+    cheered.current = true;
+    quip("typing", { stat: alloc.stats[0] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alloc]);
+
   const d = DIFFICULTY[difficulty];
   const total = d.points * statKeys.length;
 
@@ -83,7 +93,8 @@ export function TaskForm({ categories }: { categories: string[] }) {
       return;
     }
     setTitle("");
-    stats.reset();
+    cheered.current = false;
+    quip("added");
     setTouched(new Set());
     setAuto(new Set());
     setDone(true);
@@ -144,9 +155,6 @@ export function TaskForm({ categories }: { categories: string[] }) {
         <span className="label">Stats it raises</span>
         <StatPicker
           value={statKeys}
-          onChange={stats.onChange}
-          locked={stats.locked}
-          max={stats.max}
           waiting={title.trim().length < 3 || (thinking && !alloc)}
           points={d.points}
         />
@@ -160,7 +168,7 @@ export function TaskForm({ categories }: { categories: string[] }) {
         <IconPicker value={icon} onChange={(v) => { touch("icon"); setIcon(v); }} />
       </div>
 
-      {auto.size > 0 && <p className="faint" style={{ fontSize: 12.5, margin: "-6px 0 12px" }}>✦ marks what Wisp filled in. Wisp's stats are fixed; everything else is yours to change.</p>}
+      {auto.size > 0 && <p className="faint" style={{ fontSize: 12.5, margin: "-6px 0 12px" }}>✦ marks what Wisp filled in. Stats are Wisp's call; everything else is yours to change.</p>}
 
       <button className="btn btn--block btn--easy" disabled={busy || statKeys.length === 0}>
         {busy ? "Saving" : "Add task"}

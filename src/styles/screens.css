@@ -978,5 +978,7 @@
   pointer-events: none;
 }
 .toggle-lock { position: absolute; top: 4px; right: 8px; font-size: 13px; line-height: 1; color: #fff; }
-.toggle--full { opacity: 0.45; }
+.toggle--full, .toggle--off { opacity: 0.45; }
+.toggle-grid--readonly .toggle { cursor: default; }
+.toggle-grid--readonly .toggle--off:hover { box-shadow: none; }
 .stat-left { display: block; margin: 8px 0 4px; font-size: 13px; font-weight: 700; color: var(--ink-2); }

@@ -11,10 +11,11 @@ import { suggestSteps } from "@/lib/ai/goals";
 import { sfx } from "@/lib/sound";
 import { IconPicker, StatPicker } from "./Pickers";
 import { useAllocation } from "./useAllocation";
+import { quip } from "@/lib/quips";
 import { useLockedStats } from "./useLockedStats";
 import Portal from "./Portal";
 import RewardOverlay, { Reward } from "./RewardOverlay";
-import { GOAL_POINTS_PER_STAT, STATS, StatKey } from "@/lib/stats";
+import { GOAL_POINTS_PER_STAT, STATS } from "@/lib/stats";
 import type { IconName } from "@/data/emoji";
 
 export type ClientGoal = {
@@ -166,7 +167,7 @@ export default function GoalBoard({ goals: initial }: { goals: ClientGoal[] }) {
     setTitle("");
     setDetail("");
     setStepsText("");
-    goalStats.reset();
+    quip("goal");
     setIconTouched(false);
     setOpen(false);
     router.refresh();
@@ -376,9 +377,6 @@ export default function GoalBoard({ goals: initial }: { goals: ClientGoal[] }) {
             <span className="label">Stats it pays into</span>
             <StatPicker
               value={statKeys}
-              onChange={goalStats.onChange}
-              locked={goalStats.locked}
-              max={goalStats.max}
               waiting={title.trim().length < 3 || (thinking && !alloc)}
               points={GOAL_POINTS_PER_STAT}
             />

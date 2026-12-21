@@ -14,6 +14,7 @@ import type { CoachTip } from "@/lib/coach";
 import { sfx } from "@/lib/sound";
 import { burstFrom, reducedMotion } from "@/lib/fx";
 import WispSprite, { type WispMood } from "./WispSprite";
+import { quip } from "@/lib/quips";
 
 // Wisp: a small glowing coach that lives in the corner. It gathers suggestions
 // from the coach rules (/api/coach), re-orders them by what you tend to enjoy
@@ -172,6 +173,37 @@ export default function Mascot() {
     return () => clearInterval(id);
   }, [bubble]);
 
+  // Encouraging quips from around the app (see lib/quips: they only come sometimes).
+  useEffect(() => {
+    if (!on) return;
+    let hide: ReturnType<typeof setTimeout>;
+    const say = (e: Event) => {
+      const text = (e as CustomEvent<string>).detail;
+      if (!text || open) return;
+      setAsleep(false);
+      lastActive.current = Date.now();
+      setBubble(text);
+      sfx("chirp");
+      if (sprite.current && !reducedMotion())
+        gsap.fromTo(sprite.current, { y: 6, scaleY: 0.88 }, { y: 0, scaleY: 1, duration: 0.6, ease: "elastic.out(1.3, 0.35)", clearProps: "transform" });
+      clearTimeout(hide);
+      hide = setTimeout(() => setBubble((b) => (b === text ? null : b)), text.length * TYPE_MS + 3800);
+    };
+    window.addEventListener("gomii:quip", say);
+    return () => {
+      window.removeEventListener("gomii:quip", say);
+      clearTimeout(hide);
+    };
+  }, [on, open]);
+
+  // Now and then, say hi when the player switches section.
+  const prevPath = useRef(path);
+  useEffect(() => {
+    if (prevPath.current === path) return;
+    prevPath.current = path;
+    if (on) quip("nav", { path });
+  }, [path, on]);
+
   // Celebrate finished tasks.
   useEffect(() => {
     if (!on) return;
@@ -184,6 +216,8 @@ export default function Mascot() {
       t = setTimeout(() => setCheer(false), 3200);
       if (btn.current) burstFrom(btn.current, { count: 12, size: 16, speed: 2 });
       sfx("chirp", 0.35);
+      // Let the reward screen finish before saying anything.
+      setTimeout(() => quip("done"), 2600);
     };
     window.addEventListener("gomii:cheer", party);
     return () => {

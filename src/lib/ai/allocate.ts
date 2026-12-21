@@ -7,9 +7,9 @@ import { DIFFICULTY, Difficulty, STAT_KEYS, StatKey } from "@/lib/stats";
 import type { IconName } from "@/data/emoji";
 import { PRESET_TASKS } from "@/lib/tasks";
 
-/** Wisp picks at most this many stats; the player can add more, up to MAX_STATS. */
-export const AI_STATS = 2;
-export const MAX_STATS = 4;
+/** Wisp alone picks a task's stats, at most this many. */
+export const AI_STATS = 3;
+export const MAX_STATS = 3;
 
 // Some stats appear on far more preset tasks than others (Skill is on ~200,
 // Strength on ~55). Without correcting for that, "tasks like this one" would

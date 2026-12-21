@@ -184,3 +184,14 @@ If the download fails, run `npm run ai:setup` again. Until then the app fetches 
   - You can add more, up to 4 in total. The picker says how many you have left.
   - The server rejects more than 4.
 - Allocation is fairer. Stats that appear on fewer preset tasks (Aura, Strength, Financial) are weighted up, so common ones like Skill don't crowd them out. Wording such as "posture", "outfit", "deadline" or "promotion" always gets a real say, even when the on-device model is running.
+
+## v2.14: Wisp decides stats, and cheers you on
+
+- Stats are Wisp's call alone. It picks 1 to 3 stats from the task's name, for tasks and goals. The stat grid only displays them; rename the task to change them. If Wisp can't make sense of the name, saving waits for a clearer one. When editing an existing task in that case, it keeps its current stats.
+- Quips (`src/lib/quips.ts`): Wisp sometimes says something encouraging when you:
+  - type a new task (often about its stat),
+  - add a task,
+  - finish one,
+  - create a goal,
+  - switch sections.
+  Each kind fires only some of the time. Chatter waits 40 seconds between quips; cheers for something you did wait 10 seconds. It avoids repeating recent lines.

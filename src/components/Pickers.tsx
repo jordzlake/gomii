@@ -1,6 +1,5 @@
 "use client";
 
-import { useRef } from "react";
 import gsap from "gsap";
 import Emoji from "./Emoji";
 import { DIFFICULTY, Difficulty, STATS, StatKey } from "@/lib/stats";
@@ -28,64 +27,42 @@ export function IconPicker({ value, onChange }: { value: IconName; onChange: (i:
   );
 }
 
+/** The stats a task raises. Wisp picks them; this only shows them. */
 export function StatPicker({
   value,
-  onChange,
   points,
-  locked = [],
-  max = 4,
   waiting = false,
 }: {
   value: StatKey[];
-  onChange: (v: StatKey[]) => void;
   points: number;
-  /** Stats Wisp chose. They're always on and can't be removed. */
-  locked?: StatKey[];
-  /** Most stats a task can raise, Wisp's included. */
-  max?: number;
   /** Wisp hasn't read the task yet. */
   waiting?: boolean;
 }) {
-  const grid = useRef<HTMLDivElement>(null);
-  const left = Math.max(0, max - value.length);
-  const full = left === 0;
-
-  function pick(k: StatKey, el: HTMLElement) {
-    if (locked.includes(k)) {
-      sfx("error");
-      gsap.fromTo(el, { x: -4 }, { x: 0, duration: 0.4, ease: "elastic.out(1.5, 0.3)", clearProps: "x" });
-      return;
-    }
-    if (value.includes(k)) return onChange(value.filter((x) => x !== k));
-    if (full) {
-      sfx("error");
-      const c = grid.current?.parentElement?.querySelector(".stat-left");
-      if (c) gsap.fromTo(c, { x: -6 }, { x: 0, duration: 0.5, ease: "elastic.out(1.5, 0.3)", clearProps: "x" });
-      return;
-    }
-    sfx("select");
-    onChange([...value, k]);
+  function nope(el: HTMLElement) {
+    sfx("error");
+    gsap.fromTo(el, { x: -4 }, { x: 0, duration: 0.4, ease: "elastic.out(1.5, 0.3)", clearProps: "x" });
+    const note = el.closest(".field")?.querySelector(".stat-left");
+    if (note) gsap.fromTo(note, { scale: 1.06 }, { scale: 1, duration: 0.5, ease: "elastic.out(1.4, 0.35)", clearProps: "transform" });
   }
 
   return (
     <>
-      <div className="toggle-grid" ref={grid}>
+      <div className="toggle-grid toggle-grid--readonly">
         {STATS.map((s) => {
-          const isLocked = locked.includes(s.key);
           const on = value.includes(s.key);
           return (
             <button
               type="button"
               key={s.key}
-              className={`toggle ${isLocked ? "toggle--locked" : ""} ${!on && full ? "toggle--full" : ""}`}
+              className={`toggle ${on ? "toggle--locked" : "toggle--off"}`}
               aria-pressed={on}
-              aria-disabled={isLocked || (!on && full) || undefined}
+              aria-disabled="true"
               style={{ ["--pick" as string]: s.colour }}
-              onClick={(e) => pick(s.key, e.currentTarget)}
-              title={isLocked ? `Wisp picked ${s.name} for this task` : s.meaning}
+              onClick={(e) => nope(e.currentTarget)}
+              title={on ? `Wisp picked ${s.name} for this task` : s.meaning}
               data-sfx="none"
             >
-              {isLocked && <span className="toggle-lock" aria-hidden="true">✦</span>}
+              {on && <span className="toggle-lock" aria-hidden="true">✦</span>}
               {s.name}
               <small>+{points}</small>
             </button>
@@ -94,12 +71,10 @@ export function StatPicker({
       </div>
       <span className="stat-left" aria-live="polite">
         {waiting
-          ? `Type the task and Wisp picks up to ${Math.min(2, max)} stats. You can add up to ${max} in total.`
-          : locked.length
-            ? `✦ Wisp picked ${locked.length}. ${left === 0 ? "No more picks left." : `You can pick ${left} more.`}`
-            : left === 0
-              ? "No more picks left."
-              : `Pick up to ${left} ${left === 1 ? "stat" : "stats"}.`}
+          ? "Type the task and Wisp picks up to 3 stats for it."
+          : value.length
+            ? `✦ Wisp picked ${value.length === 1 ? "this stat" : `these ${value.length} stats`} from the task's name. Rename it to change ${value.length === 1 ? "it" : "them"}.`
+            : "Wisp needs a few more words to pick stats. Try describing what you'll do."}
       </span>
     </>
   );
