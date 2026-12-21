@@ -35,7 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body>
-        <Ambient intensity={1} />
+        <Ambient />
         {children}
         <Motion />
         <ServiceWorker />

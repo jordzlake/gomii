@@ -58,6 +58,47 @@ card deals, swaps, score counts, coins, clears, level-ups and goals each have th
 Players can mute it on the You page. Buttons choose their sound with a `data-sfx` attribute
 (`tap` by default, `none` to stay silent).
 
+**Backdrops.** `src/lib/backdrop.ts` draws the gray double-outlined gomii diamonds as six slow,
+looping fractal scenes: a zooming tunnel, a rippling lattice, a self-splitting diamond, a golden
+spiral, three-depth parallax drift, and orbiting rings. The app crossfades to a different scene
+on every screen change and on the Quests tabs (`nextBackdrop()`). The reward screen uses a
+white-line tunnel.
+
+**Particles.** `src/lib/fx.ts` adds soft glowing wisps that drift upward from button presses,
+filling meters, finished cards and reward bursts.
+
+**Motion.** Screens slide in on navigation (`(game)/template.tsx`), cards are dealt and reshuffled with
+GSAP, the reward screen counts up your score and bursts, meters fill, the nav indicator glides.
+Everything respects `prefers-reduced-motion`.
+
+**Task pool.** `src/data/tasks.ts` replaces `tasks.json`: about 230 general self-improvement tasks
+across 14 categories (Kitchen, Life skills, Fitness, Money, Style & care…), each with a one-line how-to.
+Nothing location-specific or unsafe. Add rows freely; keys come from the title, so order doesn't matter.
+
+**Daily draw.** `src/lib/draw.ts` deals five cards a day, seeded per player and day:
+- two cards always target your two weakest stats, so every stat keeps growing;
+- the rest are weighted toward weak stats, with a penalty for repeating a category;
+- about one day in three, one card is a book;
+- 3 free swaps or reshuffles a day, then 15 coins each (coins finally have a use);
+- clearing the whole hand pays +120 XP and +30 coins once a day.
+
+**Books.** `src/lib/books.ts` pulls Open Library's weekly trending list and Project Gutenberg's most
+downloaded (via Gutendex), cached for a day, with a built-in list of free classics as a fallback. Books
+show on the Quests shelf and in the draw. Every book shown is saved to a `books` collection so it can
+still be completed later.
+
+**Compatibility.** Existing users, tasks, goals and completions keep working. Old icon names map to
+emoji, old pixel character ids map to the new animal companions, and the `users.draw` field is created
+on first visit. Old preset completions stay in the history with their original titles.
+
+## v2.1: sound, light and motion
+
+**Sound.** `src/lib/sound.ts` synthesises every sound live with the Web Audio API: simple waveforms,
+pitch drops and a sub-bass thump, pitched an octave down. No audio files. Taps, tab switches, sheets,
+card deals, swaps, score counts, coins, clears, level-ups and goals each have their own sound.
+Players can mute it on the You page. Buttons choose their sound with a `data-sfx` attribute
+(`tap` by default, `none` to stay silent).
+
 **Light.** `src/lib/fx.ts` draws two things on canvas:
 - A slowly zooming field of nested diamonds that breathe between straight edges and petal curves,
   with colour fringing. Faint behind the app (`Ambient` in the root layout), bright behind the

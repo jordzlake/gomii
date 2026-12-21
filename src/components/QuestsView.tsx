@@ -4,6 +4,7 @@ import { useState } from "react";
 import gsap from "gsap";
 import BookShelf from "./BookShelf";
 import TaskList from "./TaskList";
+import { nextBackdrop } from "@/lib/backdrop";
 import type { ClientTask } from "@/lib/taskMeta";
 
 /** Quests first; the reading list sits on its own tab. */
@@ -24,6 +25,7 @@ export default function QuestsView({
 
   function pick(next: "quests" | "reading") {
     if (next === tab) return;
+    nextBackdrop();
     const body = document.querySelector(".quests-body");
     const swap = () => {
       setTab(next);

@@ -107,7 +107,7 @@ export default function RewardOverlay({ reward, onClose }: { reward: Reward; onC
         <i />
         <i />
         <i />
-        <Ambient fixed={false} dark intensity={0.9} focus={{ x: 0.5, y: 0.36 }} wisps={34} />
+        <Ambient fixed={false} dark scene="tunnel" intensity={0.8} />
       </div>
 
       <div className="reward-card" onClick={(e) => e.stopPropagation()}>
