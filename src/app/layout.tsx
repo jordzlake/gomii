@@ -5,6 +5,8 @@ import "@/styles/motion.css";
 import "@/styles/components.css";
 import "@/styles/screens.css";
 import ServiceWorker from "@/components/ServiceWorker";
+import Ambient from "@/components/Ambient";
+import Motion from "@/components/Motion";
 
 export const metadata: Metadata = {
   title: "gomii — level up your real life",
@@ -33,7 +35,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body>
+        <Ambient intensity={1} />
         {children}
+        <Motion />
         <ServiceWorker />
       </body>
     </html>

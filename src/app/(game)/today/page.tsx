@@ -30,7 +30,7 @@ export default async function TodayPage() {
   const stats = { ...emptyStats(), ...user.stats };
   const db = await getDb();
 
-  const [last, custom, history, books, mine, doneTodayCount, completedCount] = await Promise.all([
+  const [last, custom, history, books, mine, doneTodayCount, completedCount, weekCount] = await Promise.all([
     lastCompletions(user.id),
     customTasks(user.id),
     recentCompletions(user.id, 6),
@@ -38,6 +38,7 @@ export default async function TodayPage() {
     userCategories(user.id),
     db.collection("completions").countDocuments({ userId: user.id, completedAt: { $gte: periodStart("daily")! } }),
     db.collection("completions").countDocuments({ userId: user.id }),
+    db.collection("completions").countDocuments({ userId: user.id, completedAt: { $gte: periodStart("weekly")! } }),
   ]);
 
   const hidden = new Set(user.hiddenTasks ?? []);
@@ -51,7 +52,7 @@ export default async function TodayPage() {
     hidden: hidden.has(t.key),
     done: doneToday(t.key, last),
     inDraw: true,
-    focus: weakest.slice(0, 2).some((k) => (t.stats[k] ?? 0) > 0),
+    focus: weakest.slice(0, 2).find((k) => (t.stats[k] ?? 0) > 0) ?? null,
   }));
 
   const routines = decorate(custom, user.level, last, hidden).filter((t) => !t.hidden);
@@ -75,7 +76,7 @@ export default async function TodayPage() {
         drawDone={hand.filter((c) => c.done).length}
         drawSize={hand.length}
         completedCount={completedCount}
-        focus={weakest[0]}
+        weekCount={weekCount}
       />
 
       <div className="section-head">

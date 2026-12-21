@@ -227,6 +227,9 @@ export const CATEGORY_ICONS: Record<string, IconName> = {
   Outdoors: "tree",
   Creative: "palette",
   Books: "books",
+  Mind: "brain",
+  Digital: "laptop",
+  Career: "briefcase",
   Custom: "sparkles",
   "Long term goal": "mountain",
 };

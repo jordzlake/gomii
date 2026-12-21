@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import Diamond from "./Diamond";
 import Meter from "./Meter";
-import { STATS, StatKey, scoreDigits, xpForNextLevel } from "@/lib/stats";
+import Ticker from "./Ticker";
+import { scoreDigits, xpForNextLevel } from "@/lib/stats";
 
 function partOfDay(h: number) {
   if (h < 5) return "Late night";
@@ -28,7 +29,7 @@ export default function Hero({
   drawDone,
   drawSize,
   completedCount,
-  focus,
+  weekCount,
 }: {
   name: string;
   tint: string;
@@ -41,14 +42,13 @@ export default function Hero({
   drawDone: number;
   drawSize: number;
   completedCount: number;
-  focus: StatKey;
+  weekCount: number;
 }) {
   const root = useRef<HTMLElement>(null);
   const [score, setScore] = useState(0);
   const [when, setWhen] = useState("");
   const need = xpForNextLevel(level);
   const grade = GRADES[Math.round((drawDone / Math.max(1, drawSize)) * 5)];
-  const focusStat = STATS.find((s) => s.key === focus)!;
 
   useEffect(() => {
     const now = new Date();
@@ -101,32 +101,32 @@ export default function Hero({
       <div className="cluster" aria-label="Today at a glance">
         <Diamond variant="dark" className="c-a" title="Streak">
           <span className="dia-num" style={{ color: "var(--gold)" }}>
-            {streak}
+            <Ticker value={streak} />
             <small>Streak</small>
           </span>
         </Diamond>
         <Diamond variant="dark" className="c-b" title="Done today">
           <span className="dia-num" style={{ color: "var(--normal)" }}>
-            {doneToday}
+            <Ticker value={doneToday} />
             <small>Today</small>
           </span>
         </Diamond>
         <Diamond variant="dark" className="c-c" title="Coins">
           <span className="dia-num" style={{ color: "var(--combo)" }}>
-            {coins}
+            <Ticker value={coins} />
             <small>Coins</small>
           </span>
         </Diamond>
         <Diamond variant="dark" className="c-d" title="All time">
           <span className="dia-num" style={{ color: "#5fc8ef" }}>
-            {completedCount}
+            <Ticker value={completedCount} />
             <small>Done</small>
           </span>
         </Diamond>
-        <Diamond variant="dark" className="c-e" title={`Focus: ${focusStat.name}`}>
-          <span className="dia-num" style={{ color: "#ff6b73", fontSize: 19 }}>
-            {focus}
-            <small>Focus</small>
+        <Diamond variant="dark" className="c-e" title="Tasks finished this week">
+          <span className="dia-num" style={{ color: "#ff6b73" }}>
+            <Ticker value={weekCount} />
+            <small>Week</small>
           </span>
         </Diamond>
         <Diamond variant="dark" className="c-big" title="Today's grade">

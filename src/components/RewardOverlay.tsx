@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
+import Ambient from "./Ambient";
 import Diamond from "./Diamond";
+import { burst, reducedMotion } from "@/lib/fx";
+import { sfx } from "@/lib/sound";
 import Emoji from "./Emoji";
 import { STATS, StatKey, scoreDigits } from "@/lib/stats";
 import type { IconName } from "@/data/emoji";
@@ -22,7 +25,6 @@ export type Reward = {
 };
 
 const CLUSTER_SLOTS = ["c-a", "c-b", "c-c", "c-d", "c-e"];
-const BURST_COLOURS = ["var(--easy)", "var(--gold)", "var(--combo)", "var(--hard)", "var(--special)", "#fff"];
 
 /** Results screen: big diamond, a counting score, and the gains laid out as a cluster. */
 export default function RewardOverlay({ reward, onClose }: { reward: Reward; onClose: () => void }) {
@@ -61,27 +63,36 @@ export default function RewardOverlay({ reward, onClose }: { reward: Reward; onC
       const counter = { v: Math.max(0, end - reward.xp) };
       tl.to(counter, { v: end, duration: 1.2, ease: "power2.out", onUpdate: () => setScore(counter.v) }, 0.35);
 
-      // A burst of small diamonds from behind the main one.
-      gsap.utils.toArray<HTMLElement>(".burst i").forEach((el, i) => {
-        const angle = (i / 18) * Math.PI * 2;
-        const dist = 120 + Math.random() * 120;
-        gsap.fromTo(
-          el,
-          { x: 0, y: 0, opacity: 1, scale: 1 },
-          {
-            x: Math.cos(angle) * dist,
-            y: Math.sin(angle) * dist,
-            opacity: 0,
-            scale: 0.3,
-            rotate: 180,
-            duration: 1.1 + Math.random() * 0.5,
-            ease: "power3.out",
-            delay: 0.2,
-          }
-        );
-      });
+      // Sound and light, timed to the animation.
+      const big = reward.kind === "goal" ? "goal" : "complete";
+      sfx(big);
+      sfx("count", 380);
+      sfx(reward.bonus ? "bonus" : "coin", 1300);
+      if (levelUp) sfx("levelup", reward.bonus ? 2100 : 1650);
+
+      const centre = () => {
+        const d = root.current?.querySelector(".reward-main > .dia");
+        const r = d?.getBoundingClientRect();
+        return r ? [r.left + r.width / 2, r.top + r.height / 2] : [innerWidth / 2, innerHeight / 3];
+      };
+      setTimeout(() => {
+        const [x, y] = centre();
+        burst(x, y, { count: 40, size: 24, speed: 6, life: 70, hot: true, spread: 60 });
+        burst(x, y, { count: 10, size: 40, speed: 3, life: 90, hot: true, spread: 80 });
+      }, 120);
+      if (levelUp) {
+        setTimeout(() => {
+          const [x, y] = centre();
+          burst(x, y, { count: 60, size: 26, speed: 7.5, life: 90, hot: true, spread: 70, colors: ["#ffe38a", "#ffb86b", "#b49cff"] });
+        }, reward.bonus ? 2150 : 1700);
+      }
+      // A little weight: the card jolts when the hit lands.
+      if (!reducedMotion()) {
+        gsap.fromTo(".reward-card", { x: -7, y: 4 }, { x: 0, y: 0, duration: 0.5, ease: "elastic.out(1.2, 0.25)", delay: 0.12 });
+      }
     }, root);
     return () => ctx.revert();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [end, reward.xp]);
 
   useEffect(() => {
@@ -96,15 +107,11 @@ export default function RewardOverlay({ reward, onClose }: { reward: Reward; onC
         <i />
         <i />
         <i />
+        <Ambient fixed={false} dark intensity={0.9} focus={{ x: 0.5, y: 0.36 }} wisps={34} />
       </div>
 
       <div className="reward-card" onClick={(e) => e.stopPropagation()}>
         <div className="reward-main">
-          <div className="burst" aria-hidden="true">
-            {Array.from({ length: 18 }, (_, i) => (
-              <i key={i} style={{ background: BURST_COLOURS[i % BURST_COLOURS.length] }} />
-            ))}
-          </div>
           <Diamond size={176} variant="dark">
             <Emoji name={hero} size={88} animated />
           </Diamond>
@@ -145,7 +152,7 @@ export default function RewardOverlay({ reward, onClose }: { reward: Reward; onC
         </div>
 
         <div className="reward-actions">
-          <button className="dia dia--dark dbtn" onClick={onClose} autoFocus>
+          <button className="dia dia--dark dbtn" onClick={onClose} autoFocus data-sfx="close">
             Next
           </button>
         </div>

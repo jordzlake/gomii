@@ -68,7 +68,7 @@ export default function TaskList({
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <div className="filters" role="group" aria-label="Filter by stat">
+          <div className="filters" role="group" aria-label="Filter by stat" data-sfx="select">
             <button className="filter" aria-pressed={stat === "All"} onClick={() => setStat("All")}>
               All stats
             </button>
@@ -85,7 +85,7 @@ export default function TaskList({
               </button>
             ))}
           </div>
-          <div className="filters" role="group" aria-label="Filter by category">
+          <div className="filters" role="group" aria-label="Filter by category" data-sfx="select">
             {cats.map((c) => (
               <button key={c} className="filter" aria-pressed={category === c} onClick={() => setCategory(c)}>
                 {c !== "All" && <Emoji name={CATEGORY_ICONS[c] ?? "sparkles"} size={16} />}
@@ -112,6 +112,7 @@ export default function TaskList({
                 key={t.key}
                 className={`trow ${!t.unlocked ? "trow--locked" : ""} ${done ? "trow--done" : ""} ${t.hidden ? "trow--hidden" : ""}`}
                 onClick={() => flow.open(t)}
+                data-sfx="none"
               >
                 <Diamond size={58} variant="tint" tint={d.colour}>
                   <Emoji name={t.icon} size={28} />

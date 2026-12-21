@@ -2,6 +2,7 @@ import Link from "next/link";
 import Diamond from "./Diamond";
 import Emoji from "./Emoji";
 import Icon from "./Icons";
+import Ticker from "./Ticker";
 import { getAvatar } from "@/data/emoji";
 import type { SessionUser } from "@/lib/auth";
 
@@ -28,10 +29,10 @@ export default function TopBar({ user, title }: { user: SessionUser; title: stri
         <h1 className="page-title">{title}</h1>
         <div className="wallet">
           <span title="Streak">
-            <Icon name="fire" size={16} /> <b className="num">{user.streak}</b>
+            <Icon name="fire" size={16} /> <b className="num"><Ticker value={user.streak} /></b>
           </span>
           <span title="Coins">
-            <Icon name="coin" size={16} /> <b className="num">{user.coins}</b>
+            <Icon name="coin" size={16} /> <b className="num"><Ticker value={user.coins} /></b>
           </span>
         </div>
       </div>

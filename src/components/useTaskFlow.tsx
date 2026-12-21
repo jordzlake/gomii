@@ -7,6 +7,7 @@ import TaskSheet from "./TaskSheet";
 import TaskEditor from "./TaskEditor";
 import RewardOverlay, { Reward } from "./RewardOverlay";
 import type { ClientTask } from "@/lib/taskMeta";
+import { sfx } from "@/lib/sound";
 
 async function call(url: string, method: string, body?: unknown) {
   const res = await fetch(url, {
@@ -42,6 +43,7 @@ export function useTaskFlow({ categories = [] as string[], onSwapped }: { catego
       const { ok, data } = await call("/api/complete", "POST", { key: t.key });
       setBusy(false);
       if (!ok) {
+        sfx("error");
         setToast(data.error ?? "Could not save that.");
         return;
       }
@@ -58,9 +60,11 @@ export function useTaskFlow({ categories = [] as string[], onSwapped }: { catego
       const { ok, data } = await call("/api/draw", "POST", { action: "swap", key: t.key });
       setBusy(false);
       if (!ok) {
+        sfx("error");
         setToast(data.error ?? "Could not swap that card.");
         return;
       }
+      sfx("swap");
       setOpen(null);
       setToast(data.spent ? `Swapped for ${data.spent} coins` : "New card dealt");
       onSwapped?.();
@@ -75,6 +79,7 @@ export function useTaskFlow({ categories = [] as string[], onSwapped }: { catego
       await call("/api/tasks/hidden", "PATCH", { key: t.key, hidden });
       setBusy(false);
       setOpen(null);
+      sfx(hidden ? "close" : "select");
       setToast(hidden ? "Hidden. Find it under Hidden on Quests." : "Back on the board.");
       router.refresh();
     },

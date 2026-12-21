@@ -4,7 +4,7 @@
 }
 
 @keyframes rise {
-  from { opacity: 0; transform: translateY(14px); }
+  from { opacity: 0; transform: translateY(26px) scale(0.985); }
   to { opacity: 1; transform: none; }
 }
 
@@ -57,15 +57,15 @@
 .anim-float { animation: float 4s ease-in-out infinite; }
 
 /* Page entrance: every direct child slides in, one after another. */
-.page > * { animation: rise 0.5s var(--ease-out) backwards; }
+.page > * { animation: rise 0.55s cubic-bezier(0.12, 0.9, 0.2, 1) backwards; }
 .page > *:nth-child(1) { animation-delay: 0ms; }
-.page > *:nth-child(2) { animation-delay: 50ms; }
-.page > *:nth-child(3) { animation-delay: 100ms; }
-.page > *:nth-child(4) { animation-delay: 150ms; }
-.page > *:nth-child(5) { animation-delay: 200ms; }
-.page > *:nth-child(6) { animation-delay: 250ms; }
-.page > *:nth-child(7) { animation-delay: 300ms; }
-.page > *:nth-child(n + 8) { animation-delay: 340ms; }
+.page > *:nth-child(2) { animation-delay: 40ms; }
+.page > *:nth-child(3) { animation-delay: 80ms; }
+.page > *:nth-child(4) { animation-delay: 120ms; }
+.page > *:nth-child(5) { animation-delay: 160ms; }
+.page > *:nth-child(6) { animation-delay: 200ms; }
+.page > *:nth-child(7) { animation-delay: 240ms; }
+.page > *:nth-child(n + 8) { animation-delay: 270ms; }
 
 /* Lists stagger a little too. */
 .stagger > * { animation: rise 0.4s var(--ease-out) backwards; }

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import Diamond from "./Diamond";
 import Emoji from "./Emoji";
 import { AVATARS } from "@/data/emoji";
+import { sfx } from "@/lib/sound";
 
 export default function AuthForm({ mode }: { mode: "login" | "register" }) {
   const router = useRouter();
@@ -28,9 +29,11 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
     });
     if (!res.ok) {
       setBusy(false);
+      sfx("error");
       setError((await res.json().catch(() => ({}))).error ?? "Something went wrong. Try again.");
       return;
     }
+    sfx("complete");
     router.push("/today");
     router.refresh();
   }

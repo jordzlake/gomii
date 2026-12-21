@@ -148,7 +148,6 @@
 
 .btn:hover:not(:disabled)::after { animation: shine 0.8s var(--ease); }
 .btn:hover:not(:disabled) { filter: brightness(1.08); }
-.btn:active:not(:disabled) { transform: scale(0.97); }
 .btn:disabled { opacity: 0.45; }
 
 .btn--easy { --b: var(--easy); }
@@ -188,7 +187,6 @@
   transition: color 0.2s, border-color 0.2s, transform 0.2s;
 }
 .icon-btn:hover { color: var(--ink); border-color: var(--line-2); }
-.icon-btn:active { transform: scale(0.94); }
 
 /* A diamond button, like the Retry and Next buttons on a results screen. */
 .dbtn {
@@ -388,7 +386,6 @@
   bottom: 0;
   width: 0;
   background: var(--fill);
-  transition: width 1.1s var(--ease-out);
 }
 .meter > i::after {
   content: "";

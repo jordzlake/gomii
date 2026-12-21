@@ -33,7 +33,8 @@ export type ClientTask = Task & {
   hidden: boolean;
   done?: boolean;
   inDraw?: boolean;
-  focus?: boolean;
+  /** The weak stat this card grows, when it targets one. */
+  focus?: string | null;
 };
 
 export function nextResetLabel(repeat: Repeat) {

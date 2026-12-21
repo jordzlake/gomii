@@ -49,3 +49,26 @@ still be completed later.
 **Compatibility.** Existing users, tasks, goals and completions keep working. Old icon names map to
 emoji, old pixel character ids map to the new animal companions, and the `users.draw` field is created
 on first visit. Old preset completions stay in the history with their original titles.
+
+## v2.1: sound, light and motion
+
+**Sound.** `src/lib/sound.ts` synthesises every sound live with the Web Audio API: simple waveforms,
+pitch drops and a sub-bass thump, pitched an octave down. No audio files. Taps, tab switches, sheets,
+card deals, swaps, score counts, coins, clears, level-ups and goals each have their own sound.
+Players can mute it on the You page. Buttons choose their sound with a `data-sfx` attribute
+(`tap` by default, `none` to stay silent).
+
+**Light.** `src/lib/fx.ts` draws two things on canvas:
+- A slowly zooming field of nested diamonds that breathe between straight edges and petal curves,
+  with colour fringing. Faint behind the app (`Ambient` in the root layout), bright behind the
+  reward screen.
+- Soft, glowing wisps that drift upward: from button presses, along filling meters, off finished
+  cards, and in big bursts on rewards. Up to 500 at once, drawn from cached glow sprites.
+
+**Motion.** `Motion.tsx` adds a weighted squash and elastic spring-back to every press, and cards
+lean toward the pointer. Buttons snap in on each screen, numbers roll to their new values, the
+current screen drops away before the next one rises, and the reward card jolts on impact.
+Everything respects reduced-motion settings.
+
+**Content.** About 465 built-in tasks, including new Mind, Digital and Career categories. The
+reading list is now its own tab on Quests, and the hero's fifth stat shows tasks done this week.

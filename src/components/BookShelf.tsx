@@ -6,7 +6,7 @@ import { useTaskFlow } from "./useTaskFlow";
 import type { ClientTask } from "@/lib/taskMeta";
 
 /** Reading picks from Open Library and Project Gutenberg. */
-export default function BookShelf({ books }: { books: ClientTask[] }) {
+export default function BookShelf({ books, grid = false }: { books: ClientTask[]; grid?: boolean }) {
   const flow = useTaskFlow();
 
   if (books.length === 0) {
@@ -20,11 +20,11 @@ export default function BookShelf({ books }: { books: ClientTask[] }) {
 
   return (
     <>
-      <div className="shelf stagger">
+      <div className={`shelf stagger ${grid ? "shelf--grid" : ""}`}>
         {books.map((b) => {
           const [author, source] = (b.byline ?? "").split(" · ");
           return (
-            <button key={b.key} className={`shelf-book ${b.available ? "" : "shelf-book--done"}`} onClick={() => flow.open(b)}>
+            <button key={b.key} className={`shelf-book ${b.available ? "" : "shelf-book--done"}`} onClick={() => flow.open(b)} data-sfx="none">
               <span className="shelf-cover">
                 <Emoji name="books" size={40} />
                 {b.cover && <Cover src={b.cover} />}

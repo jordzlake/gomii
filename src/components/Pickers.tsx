@@ -7,7 +7,7 @@ import { IconName, PICKER_ICONS } from "@/data/emoji";
 
 export function IconPicker({ value, onChange }: { value: IconName; onChange: (i: IconName) => void }) {
   return (
-    <div className="icon-picker" role="radiogroup" aria-label="Icon">
+    <div className="icon-picker" role="radiogroup" aria-label="Icon" data-sfx="select">
       {PICKER_ICONS.map((n) => (
         <button
           type="button"
@@ -35,7 +35,7 @@ export function StatPicker({
   points: number;
 }) {
   return (
-    <div className="toggle-grid">
+    <div className="toggle-grid" data-sfx="select">
       {STATS.map((s) => (
         <button
           type="button"
@@ -57,7 +57,7 @@ export function StatPicker({
 const DIFFS = Object.keys(DIFFICULTY) as Difficulty[];
 export function DifficultyPicker({ value, onChange }: { value: Difficulty; onChange: (d: Difficulty) => void }) {
   return (
-    <div className="toggle-grid">
+    <div className="toggle-grid" data-sfx="select">
       {DIFFS.map((d) => (
         <button
           type="button"
@@ -78,7 +78,7 @@ export function DifficultyPicker({ value, onChange }: { value: Difficulty; onCha
 const REPEATS = Object.keys(REPEAT_LABEL) as Repeat[];
 export function RepeatPicker({ value, onChange }: { value: Repeat; onChange: (r: Repeat) => void }) {
   return (
-    <div className="toggle-grid">
+    <div className="toggle-grid" data-sfx="select">
       {REPEATS.map((r) => (
         <button type="button" key={r} className="toggle" aria-pressed={value === r} onClick={() => onChange(r)}>
           {REPEAT_LABEL[r]}

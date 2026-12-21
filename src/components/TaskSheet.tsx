@@ -5,6 +5,7 @@ import Diamond from "./Diamond";
 import Emoji from "./Emoji";
 import Icon from "./Icons";
 import { DIFFICULTY, STATS, XP_PER_POINT } from "@/lib/stats";
+import { sfx } from "@/lib/sound";
 import { REPEAT_LABEL, nextResetLabel, type ClientTask } from "@/lib/taskMeta";
 
 export type SheetActions = {
@@ -31,15 +32,29 @@ export default function TaskSheet({
   const gains = STATS.filter((s) => (task.stats[s.key] ?? 0) > 0);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    sfx("open");
+  }, []);
+
+  const close = () => {
+    sfx("close");
+    onClose();
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        sfx("close");
+        onClose();
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
   return (
-    <div className="sheet" role="dialog" aria-modal="true" aria-label={task.title} onClick={onClose}>
-      <div className="sheet-card" style={{ ["--c" as string]: d.colour }} onClick={(e) => e.stopPropagation()}>
-        <button className="icon-btn sheet-close" onClick={onClose} aria-label="Close">
+    <div className="sheet" role="dialog" aria-modal="true" aria-label={task.title} onClick={close} data-sfx="none">
+      <div className="sheet-card" style={{ ["--c" as string]: d.colour }} onClick={(e) => e.stopPropagation()} data-sfx="tap">
+        <button className="icon-btn sheet-close" onClick={close} aria-label="Close" data-sfx="none">
           <Icon name="close" />
         </button>
 
@@ -86,6 +101,7 @@ export default function TaskSheet({
               className="btn btn--block"
               style={{ ["--b" as string]: d.colour }}
               disabled={busy}
+              data-sfx="none"
               onClick={() => actions.complete(task)}
             >
               <Icon name="check" /> {busy ? "Saving" : "Mark complete"}
@@ -98,7 +114,7 @@ export default function TaskSheet({
 
           <div className="row">
             {task.inDraw && task.available && actions.swap && (
-              <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => actions.swap!(task)}>
+              <button className="btn btn--ghost btn--sm" disabled={busy} data-sfx="none" onClick={() => actions.swap!(task)}>
                 <Icon name="swap" size={16} /> Swap card
               </button>
             )}

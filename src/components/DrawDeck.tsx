@@ -7,10 +7,13 @@ import Emoji from "./Emoji";
 import Icon from "./Icons";
 import Meter from "./Meter";
 import { useTaskFlow } from "./useTaskFlow";
+import { sfx } from "@/lib/sound";
+import { burstFrom, reducedMotion, wisp } from "@/lib/fx";
 import { DIFFICULTY, STATS, XP_PER_POINT } from "@/lib/stats";
 import type { ClientTask } from "@/lib/taskMeta";
 
 const STAT_COLOUR = Object.fromEntries(STATS.map((s) => [s.key, s.colour]));
+const STAT_NAME = Object.fromEntries(STATS.map((s) => [s.key, s.name]));
 
 export default function DrawDeck({
   cards,
@@ -47,6 +50,7 @@ export default function DrawDeck({
     );
     dealt.current = signature;
     if (fresh.length === 0) return;
+    sfx("deal");
     gsap.fromTo(
       fresh,
       { opacity: 0, y: -40, rotate: -30, scale: 0.6 },
@@ -61,7 +65,26 @@ export default function DrawDeck({
         clearProps: "transform,opacity",
       }
     );
+    // Each card lands with a soft puff.
+    fresh.forEach((el, i) => setTimeout(() => burstFrom(el, { count: 6, size: 18, speed: 1.4, life: 44 }), 380 + i * 90));
   }, [signature]);
+
+  // Finished cards give off a slow drift of wisps.
+  useEffect(() => {
+    if (reducedMotion()) return;
+    const id = setInterval(() => {
+      deck.current?.querySelectorAll<HTMLElement>(".card--done").forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.bottom < 0 || r.top > innerHeight || Math.random() > 0.5) return;
+        wisp(r.left + r.width * (0.3 + Math.random() * 0.4), r.top + r.height * (0.35 + Math.random() * 0.3), {
+          size: 13,
+          life: 70,
+          colors: ["#86f5cf", "#7ee0ff", "#ffe38a"],
+        });
+      });
+    }, 650);
+    return () => clearInterval(id);
+  }, []);
 
   function onScroll() {
     const el = deck.current;
@@ -73,6 +96,7 @@ export default function DrawDeck({
   async function shuffle() {
     if (!deck.current) return;
     setShuffling(true);
+    sfx("sweep");
     const leaving = Array.from(deck.current.querySelectorAll<HTMLElement>(".card:not(.card--done)"));
     await gsap.to(leaving, { opacity: 0, scale: 0.6, rotate: 30, y: 30, duration: 0.3, stagger: 0.05, ease: "power2.in" });
     const res = await fetch("/api/draw", {
@@ -82,6 +106,7 @@ export default function DrawDeck({
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
+      sfx("error");
       gsap.to(leaving, { opacity: 1, scale: 1, rotate: 0, y: 0, duration: 0.3, clearProps: "all" });
       flow.setToast(data.error ?? "Could not shuffle.");
     } else {
@@ -104,6 +129,7 @@ export default function DrawDeck({
               className={`card ${c.done ? "card--done" : ""} ${c.key.startsWith("b_") ? "card--book" : ""}`}
               style={{ ["--i" as string]: i, ["--c" as string]: d.colour }}
               onClick={() => flow.open(c)}
+              data-sfx="none"
               aria-label={`${c.title}${c.done ? ", done" : ""}`}
             >
               <div className="card-body">
@@ -119,8 +145,8 @@ export default function DrawDeck({
                 </div>
               </div>
               {c.focus && !c.done && (
-                <span className="card-focus" style={{ ["--c" as string]: STAT_COLOUR[focusKey(c)] }}>
-                  Focus
+                <span className="card-focus" style={{ ["--c" as string]: STAT_COLOUR[c.focus] }} title="Grows one of your lowest stats">
+                  ↑ {STAT_NAME[c.focus]}
                 </span>
               )}
               {c.done && (
@@ -152,7 +178,7 @@ export default function DrawDeck({
           </div>
           <Meter value={done} max={cards.length || 1} colour={bonusClaimed ? "var(--good)" : "var(--normal)"} />
         </div>
-        <button className="btn btn--ghost btn--sm" onClick={shuffle} disabled={shuffling || done === cards.length}>
+        <button className="btn btn--ghost btn--sm" onClick={shuffle} disabled={shuffling || done === cards.length} data-sfx="none">
           <Icon name="shuffle" size={16} />
           {freeLeft > 0 ? `Shuffle · ${freeLeft} free` : `Shuffle · ${swapCost} coins`}
         </button>
@@ -163,14 +189,3 @@ export default function DrawDeck({
   );
 }
 
-function focusKey(c: ClientTask) {
-  let best = "SKI";
-  let n = -1;
-  for (const [k, v] of Object.entries(c.stats)) {
-    if (v > n) {
-      n = v;
-      best = k;
-    }
-  }
-  return best;
-}
