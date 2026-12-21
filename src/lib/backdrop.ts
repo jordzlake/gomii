@@ -5,7 +5,7 @@
 // scene is laid out at random each time it appears, then drifts, breathes or
 // grows slowly. The app moves to a different scene on every screen change.
 
-export const SCENES = ["drifters", "bloom", "cascade", "petals", "giants"] as const;
+export const SCENES = ["drifters", "bloom", "cascade", "echo", "giants"] as const;
 export type SceneName = (typeof SCENES)[number];
 
 type Rng = () => number;
@@ -44,7 +44,14 @@ type Env = {
 const TONES_LIGHT = ["138,141,170", "150,142,184", "128,146,176", "160,163,186"];
 const TONES_DARK = ["200,204,235", "178,186,235", "205,192,240", "185,210,235"];
 
-/** One diamond: a very light fill, a thin outline and a fainter inset outline. */
+type Opts = { fill?: number; line?: number; stretch?: number };
+type Pending = { cx: number; cy: number; r: number; rot: number; tone: number; shade: number; opts: Opts };
+
+// While a frame is being built, diamonds are collected here and drawn together
+// by resolve(), which keeps them from crossing each other.
+let queue: Pending[] | null = null;
+
+/** Queue a diamond for this frame (or draw it straight away outside a frame). */
 function diamond(
   g: CanvasRenderingContext2D,
   e: Env,
@@ -54,7 +61,56 @@ function diamond(
   rot: number,
   tone: number,
   shade: number,
-  opts: { fill?: number; line?: number; stretch?: number } = {}
+  opts: Opts = {}
+) {
+  if (r < 2 || shade <= 0.003) return;
+  if (queue) queue.push({ cx, cy, r, rot, tone, shade, opts });
+  else paint(g, e, cx, cy, r, rot, tone, shade, opts);
+}
+
+/**
+ * No pile-ups, in any scene. Two diamonds may overlap freely; a diamond that
+ * would land on a spot already covered by two others fades in proportion to
+ * how deep it sits in them, and comes back as they move apart. Diamonds nested
+ * wholly inside a bigger one don't count (nothing crosses).
+ */
+function resolve(g: CanvasRenderingContext2D, e: Env, items: Pending[]) {
+  const reach = (p: Pending) => p.r * Math.max(1, p.opts.stretch ?? 1); // tip-to-centre distance
+  const kept: { p: Pending; R: number; a: number }[] = [];
+  const order = [...items].sort((x, y) => reach(y) * y.shade - reach(x) * x.shade);
+  for (const p of order) {
+    const R = reach(p);
+    const depths: number[] = [];
+    for (const k of kept) {
+      const d = Math.hypot(p.cx - k.p.cx, p.cy - k.p.cy);
+      const big = Math.max(R, k.R);
+      const small = Math.min(R, k.R);
+      if (d + small <= big * 0.7) continue; // nested
+      const overlap = R + k.R - d;
+      if (overlap <= 0) continue;
+      depths.push(Math.min(1, overlap / ((R + k.R) * 0.3)) * Math.min(1, k.a * 1.5));
+    }
+    // One overlap is fine; it's the second one at the same spot that fades.
+    depths.sort((x, y) => y - x);
+    const visible = depths.length >= 2 ? 1 - depths[1] : 1;
+    if (visible <= 0.02) continue;
+    const a = p.shade * visible;
+    kept.push({ p, R, a: Math.min(1, a) });
+    paint(g, e, p.cx, p.cy, p.r, p.rot, p.tone, a, p.opts);
+  }
+}
+
+/** One diamond: a very light fill, a thin outline and a fainter inset outline. */
+function paint(
+  g: CanvasRenderingContext2D,
+  e: Env,
+  cx: number,
+  cy: number,
+  r: number,
+  rot: number,
+  tone: number,
+  shade: number,
+  opts: Opts = {}
 ) {
   if (r < 2 || shade <= 0.003) return;
   const rgb = (e.dark ? TONES_DARK : TONES_LIGHT)[tone % 4];
@@ -200,13 +256,13 @@ const SCENE: Record<SceneName, Scene> = {
           if (age < 0 || age > 1) continue;
           const size = 0.15 + hash(k, i, s.seed) * 0.33;
           const tone = Math.floor(hash(i, k, s.seed) * 4);
-          const tilt = (hash(k + 9, i, s.seed) - 0.5) * 0.36;
-          const cx = (src.x + (hash(k, i + 50, s.seed) - 0.5) * 0.3) * e.w + e.px * 24;
-          const cy = (src.y + (hash(k + 50, i, s.seed) - 0.5) * 0.3) * e.h + e.py * 18 - e.scroll * 0.05;
+          const tilt = (hash(k + 9, 0, s.seed) - 0.5) * 0.3; // same tilt per seed keeps the rings parallel
+          const cx = src.x * e.w + e.px * 16;
+          const cy = src.y * e.h + e.py * 12 - e.scroll * 0.04;
           const r = e.S * size * (0.08 + 0.92 * (1 - Math.pow(1 - age, 3)));
           // Quick to appear, then fades steadily away.
           const alpha = Math.min(1, age / 0.1) * Math.pow(1 - age, 1.8);
-          diamond(g, e, cx, cy, r, tilt + age * 0.1, tone, alpha * 1.15);
+          diamond(g, e, cx, cy, r, tilt, tone, alpha * 1.15);
         }
       });
     },
@@ -252,59 +308,21 @@ const SCENE: Record<SceneName, Scene> = {
     },
   },
 
-  // Giant petals around a slowly moving heart; each one fades and regrows at a new angle.
-  petals: {
-    make: (rng) => ({
-      seed: Math.floor(rng() * 1e9),
-      cx: 0.3 + rng() * 0.4,
-      cy: 0.25 + rng() * 0.35,
-      items: Array.from({ length: 4 }, (_, i) => ({
-        life: 12000 + rng() * 6000,
-        off: (i / 4) * 15000 + rng() * 2000,
-        cycle: -1,
-        ang: 0,
-        dist: 0,
-        r: 0,
-        ph: rng() * 100,
-        tone: 0,
-        shade: 1,
-        stretch: 1,
-      })),
-    }),
-    draw(
-      g,
-      e,
-      s: {
-        seed: number;
-        cx: number;
-        cy: number;
-        items: (Life & { ang: number; dist: number; r: number; ph: number; tone: number; shade: number; stretch: number })[];
+  // A tunnel of diamonds whose centre wanders, so each layer trails the last.
+  echo: {
+    make: (rng) => ({ a: 7000 + rng() * 5000, b: 9000 + rng() * 6000, p1: rng() * 100, p2: rng() * 100, tone: Math.floor(rng() * 4) }),
+    draw(g, e, s: { a: number; b: number; p1: number; p2: number; tone: number }) {
+      const L = 4;
+      const PERIOD = 40000;
+      for (let i = L - 1; i >= 0; i--) {
+        const life = (e.t / PERIOD + i / L) % 1;
+        const when = e.t - life * PERIOD * 0.15; // older, bigger layers follow where the centre used to be
+        const cx = (0.5 + 0.12 * Math.sin(when / s.a + s.p1)) * e.w + e.px * 12;
+        const cy = (0.4 + 0.1 * Math.sin(when / s.b + s.p2)) * e.h + e.py * 10 - e.scroll * 0.03;
+        const r = e.S * (0.02 + 0.9 * Math.pow(life, 1.7));
+        const shade = Math.pow(Math.sin(life * Math.PI), 1.3) * 0.65;
+        diamond(g, e, cx, cy, r, Math.sin(when / 6000) * 0.22, (s.tone + i) % 4, shade, { fill: 0.02 });
       }
-    ) {
-      const turn = e.t / 90000;
-      const hx = (s.cx + Math.sin(e.t / 23000) * 0.06) * e.w + e.px * 26;
-      const hy = (s.cy + Math.cos(e.t / 29000) * 0.05) * e.h + e.py * 20 - e.scroll * 0.06;
-      s.items.forEach((p, i) => {
-        const { cycle, u } = lifePhase(p, e.age);
-        if (cycle !== p.cycle) {
-          p.cycle = cycle;
-          const rng = cycleRng(s.seed, i, cycle);
-          Object.assign(p, {
-            ang: rng() * Math.PI * 2,
-            dist: 0.05 + rng() * 0.2,
-            r: 0.12 + rng() * 0.2,
-            tone: Math.floor(rng() * 4),
-            shade: 0.5 + rng() * 0.6,
-            stretch: 1 + rng() * 0.35,
-          });
-        }
-        const a = p.ang + turn;
-        const breathe = 0.85 + 0.15 * Math.sin(e.t / 2700 + p.ph);
-        const d = p.dist * e.S * (0.8 + 0.2 * Math.sin(e.t / 4100 + p.ph));
-        diamond(g, e, hx + Math.cos(a) * d, hy + Math.sin(a) * d, p.r * e.S * breathe, Math.sin(a) * 0.28, p.tone, p.shade * envelope(u), {
-          stretch: p.stretch,
-        });
-      });
     },
   },
 
@@ -374,7 +392,7 @@ const SCENE: Record<SceneName, Scene> = {
         if (cycle !== m.cycle) {
           m.cycle = cycle;
           const rng = cycleRng(s.seed, i + 10, cycle);
-          Object.assign(m, { orbit: 0.6 + rng() * 0.8, r: 0.025 + rng() * 0.06, tone: Math.floor(rng() * 4), shade: 0.6 + rng() * 0.6 });
+          Object.assign(m, { orbit: 1.45 + rng() * 0.5, r: 0.025 + rng() * 0.06, tone: Math.floor(rng() * 4), shade: 0.6 + rng() * 0.6 });
         }
         const host = at[m.host];
         const a = m.ph + e.t * m.sp;
@@ -439,7 +457,12 @@ export function startBackdrop(canvas: HTMLCanvasElement, opts: BackdropOptions =
       g.translate(w / 2, h / 2);
       g.scale(zoom, zoom);
       g.translate(-w / 2, -h / 2);
-      SCENE[live.name].draw(g, { w, h, S: Math.max(w, h), t: t * SPEED, age: (t - live.start) * SPEED, px, py, scroll, fade: fade * intensity, dark }, live.state as never);
+      const env: Env = { w, h, S: Math.max(w, h), t: t * SPEED, age: (t - live.start) * SPEED, px, py, scroll, fade: fade * intensity, dark };
+      queue = [];
+      SCENE[live.name].draw(g, env, live.state as never);
+      const items = queue;
+      queue = null;
+      resolve(g, env, items);
       g.restore();
     };
     if (prev && mix < 1) run(prev, 1 - ease, 1 + ease * 0.08);

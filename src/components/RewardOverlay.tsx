@@ -107,7 +107,7 @@ export default function RewardOverlay({ reward, onClose }: { reward: Reward; onC
         <i />
         <i />
         <i />
-        <Ambient fixed={false} dark scene="drifters" intensity={0.8} />
+        <Ambient fixed={false} dark scene="echo" intensity={0.8} />
       </div>
 
       <div className="reward-card" onClick={(e) => e.stopPropagation()}>
