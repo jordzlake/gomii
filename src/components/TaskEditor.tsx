@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Icon from "./Icons";
 import AiLine from "./AiLine";
 import { useLockedStats } from "./useLockedStats";
+import { changeTask } from "@/lib/taskActions";
 import { useAllocation } from "./useAllocation";
 import { DifficultyPicker, IconPicker, PenaltySwitch, RepeatPicker, StatPicker } from "./Pickers";
 import { DIFFICULTY, Difficulty, STATS } from "@/lib/stats";
@@ -42,14 +43,10 @@ export default function TaskEditor({
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/tasks", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ key: task.key, title, category, difficulty, repeat, icon, statKeys, penalty }),
-    });
+    const r = await changeTask(task, { title, category, difficulty, repeat, icon, statKeys, penalty });
     setBusy(false);
-    if (!res.ok) {
-      setError((await res.json().catch(() => ({}))).error ?? "Could not save that task.");
+    if (!r.ok) {
+      setError(r.error ?? "Could not save that task.");
       return;
     }
     onClose();
@@ -63,6 +60,8 @@ export default function TaskEditor({
           <Icon name="close" />
         </button>
         <h2 style={{ marginBottom: 18 }}>Edit task</h2>
+
+        {!task.custom && <p className="muted" style={{ margin: "-10px 0 16px", fontSize: 14 }}>This makes your own version. The original goes under Hidden on Quests.</p>}
 
         {error && <div className="note anim-shake" style={{ marginBottom: 14 }}>{error}</div>}
 

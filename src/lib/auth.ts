@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { settleMissed } from "./penalty";
 import type { Profile } from "./ai/plan";
@@ -102,7 +103,8 @@ export function toSessionUser(doc: UserDoc): SessionUser {
   return { id: _id.toString(), ...rest };
 }
 
-export async function currentUser(): Promise<SessionUser | null> {
+/** The signed-in player. Shared by the layout and the page, so it is looked up once per request. */
+export const currentUser = cache(async (): Promise<SessionUser | null> => {
   const id = await getUserId();
   if (!id) return null;
   // Charge any missed routines before anything reads the player's stats.
@@ -110,4 +112,4 @@ export async function currentUser(): Promise<SessionUser | null> {
   const db = await getDb();
   const doc = await db.collection<UserDoc>("users").findOne({ _id: new ObjectId(id) });
   return doc ? toSessionUser(doc) : null;
-}
+});

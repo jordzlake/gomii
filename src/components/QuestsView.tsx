@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import gsap from "gsap";
 import BookShelf from "./BookShelf";
 import Emoji from "./Emoji";
@@ -8,30 +8,45 @@ import Link from "next/link";
 import RoutineGroups from "./RoutineGroups";
 import TaskList from "./TaskList";
 import { nextBackdrop } from "@/lib/backdrop";
+import { PRESET_TASKS } from "@/lib/tasks";
 import type { ClientTask } from "@/lib/taskMeta";
+
+/** A built-in quest as [key, flags, fit], or one of your own tasks in full. */
+export type SlimTask = [key: string, flags: number, fit: number] | ClientTask;
+const POOL = new Map(PRESET_TASKS.map((t) => [t.key, t]));
+
+function expand(list: SlimTask[]): ClientTask[] {
+  return list.flatMap((t) => {
+    if (!Array.isArray(t)) return [t];
+    const p = POOL.get(t[0]);
+    return p ? [{ ...p, available: Boolean(t[1] & 1), unlocked: Boolean(t[1] & 2), hidden: Boolean(t[1] & 4), fit: t[2] }] : [];
+  });
+}
 
 type Tab = "quests" | "yours" | "reading";
 const ORDER: Tab[] = ["quests", "yours", "reading"];
 
 /** Quests first; your own tasks and the reading list have tabs of their own. */
 export default function QuestsView({
-  visible,
-  hidden,
+  visible: slimVisible,
+  hidden: slimHidden,
   books,
   categories,
   initialTab,
   personal,
 }: {
   personal: boolean;
-  visible: ClientTask[];
-  hidden: ClientTask[];
+  visible: SlimTask[];
+  hidden: SlimTask[];
   books: ClientTask[];
   categories: string[];
   initialTab: Tab;
 }) {
   const [tab, setTab] = useState(initialTab);
-  const mine = visible.filter((t) => t.custom);
-  const quests = visible.filter((t) => !t.custom);
+  const visible = useMemo(() => expand(slimVisible), [slimVisible]);
+  const hidden = useMemo(() => expand(slimHidden), [slimHidden]);
+  const mine = useMemo(() => visible.filter((t) => t.custom), [visible]);
+  const quests = useMemo(() => visible.filter((t) => !t.custom), [visible]);
 
   function pick(next: Tab) {
     if (next === tab) return;
@@ -70,7 +85,7 @@ export default function QuestsView({
               <h2>{personal ? "Picked for you" : "All quests"}</h2>
               <span>{quests.length}</span>
             </div>
-            <TaskList tasks={quests} categories={categories} showFilters limit={40} emptyLine="Nothing matches that filter." />
+            <TaskList tasks={quests} categories={categories} showFilters limit={24} emptyLine="Nothing matches that filter." />
 
             <details className="panel" style={{ marginTop: 24 }}>
               <summary className="label" style={{ cursor: "pointer" }}>Hidden · {hidden.length}</summary>

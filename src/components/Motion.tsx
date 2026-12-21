@@ -2,13 +2,13 @@
 
 import { useEffect } from "react";
 import gsap from "gsap";
-import { burst, coloursOf, reducedMotion, wisp } from "@/lib/fx";
+import { burst, coloursOf, mote, reducedMotion, wisp } from "@/lib/fx";
 import { sfx, unlockAudio, type SoundName } from "@/lib/sound";
 
 const PRESS =
   ".btn, .dbtn, .filter, .toggle, .icon-btn, .trow, .card, .nav-item, .cheer, .avatar-opt, .shelf-book, .seg button, .switch, .icon-picker button, .goal, .chip-btn, .gem, .gem-task, .suggest-chip, .voice-opt, .voice-mic, .step-check, .plan-row, .about-card";
 /** Things that quietly shed light while they're on screen. */
-const GLOWERS = ".card, .hero .dia, .goal > .dia, .empty, .btn--easy, .btn--special, .nav-item[data-active='true'], .wisp-host";
+const GLOWERS = ".card, .hero .dia, .goal > .dia, .empty, .btn--easy, .btn--special, .nav-item[data-active='true']";
 const CLICKABLE = "button, a[href], [role='button'], summary, label.toggle";
 const HOVER = ".card, .trow, .shelf-book, .avatar-opt, .goal";
 
@@ -94,23 +94,25 @@ export default function Motion() {
     const drift = still
       ? 0
       : window.setInterval(() => {
-          if (document.hidden || document.querySelector(".sheet, .reward")) return;
-          const seen = Array.from(document.querySelectorAll<HTMLElement>(GLOWERS)).filter((el) => {
+          if (document.hidden || document.querySelector(".sheet, .reward, .vs")) return;
+          const all = document.querySelectorAll<HTMLElement>(GLOWERS);
+          // Try a few at random instead of measuring every one.
+          for (let n = 0; n < 4 && all.length; n++) {
+            const el = all[(Math.random() * all.length) | 0];
             const r = el.getBoundingClientRect();
-            return r.width > 0 && r.bottom > 40 && r.top < innerHeight - 40 && r.right > 0 && r.left < innerWidth;
-          });
-          for (let n = 0; n < Math.min(2, seen.length); n++) {
-            const el = seen[(Math.random() * seen.length) | 0];
-            const r = el.getBoundingClientRect();
+            if (!r.width || r.bottom < 40 || r.top > innerHeight - 40 || r.right < 0 || r.left > innerWidth) continue;
             // Diamonds shed from their edge, everything else from its top.
             const a = Math.random() * Math.PI * 2;
             const dia = el.matches(".card, .dia");
-            const k = dia ? 0.5 / (Math.abs(Math.cos(a)) + Math.abs(Math.sin(a))) : 0;
-            const x = dia ? r.left + r.width * (0.5 + Math.cos(a) * k * 0.94) : r.left + r.width * Math.random();
-            const y = dia ? r.top + r.height * (0.5 + Math.sin(a) * k * 0.94) : r.top + 2;
-            wisp(x, y, { size: 13, life: 74, colors: el.matches(".card--done") ? ["#86f5cf", "#7ee0ff", "#ffe38a"] : coloursOf(el) });
+            const k = dia ? 0.47 / (Math.abs(Math.cos(a)) + Math.abs(Math.sin(a))) : 0;
+            mote(
+              dia ? r.left + r.width * (0.5 + Math.cos(a) * k) : r.left + r.width * Math.random(),
+              dia ? r.top + r.height * (0.5 + Math.sin(a) * k) : r.top + 2,
+              el.matches(".card--done") ? "#86f5cf" : coloursOf(el)?.[0]
+            );
+            break;
           }
-        }, 380);
+        }, 650);
 
     const onLeaveWindow = () => {
       if (tilted) untilt(tilted);

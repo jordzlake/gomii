@@ -210,3 +210,19 @@ If the download fails, run `npm run ai:setup` again. Until then the app fetches 
 - **Losing points is opt-in**: each repeating custom task has a "Lose points if I skip it" switch, off by default. Existing tasks are off too. Counting starts from the next full period.
 - **Your tasks** use the same diamond cards as the daily draw, grouped by daily, weekly, monthly, yearly and one-off.
 - **Particles** (`lib/fx.ts`): bursts on every press, plus `shockwave`, `stream` and `shower` for bigger moments.
+
+## v2.16: a calmer Miimii, and a much faster app
+
+- **Talking to Miimii** (`VoiceScreen.tsx`): a full screen with only Miimii and your words. Miimii assumes a task from whatever it hears and asks one thing, how often. No clear answer after two tries: it picks the likeliest and says so.
+  - Listening waits 14 seconds for the first word and allows 2.8-second pauses (`patience` and `pause` in `listen()`). Tap Miimii to finish sooner.
+  - "Change guitar to weekly", "make it harder", "rename laundry to wash clothes", "remove Duolingo", "undo".
+- **Miimii's voice** (`lib/speak.ts`): the device's own voices, pitched up. Only used on the talking screen. Switch on the You page.
+- **Edit and remove anything**: from a task's sheet or by voice, with undo (`lib/taskActions.ts`). Editing a built-in quest makes your own version. Removed custom tasks are kept in a `trash` collection (latest 20 per player) so undo restores them.
+- **Suggestions** moved to a strip on Today (`Suggestions.tsx`).
+- **Speed**:
+  - no live blurs; Miimii is drawn as layers the graphics chip animates; the background redraws 12 times a second (it moves very slowly);
+  - ambient sparks are plain elements, and the particle canvas switches off when empty;
+  - the on-device model loads only on Create, Goals, Quests and when you talk to Miimii;
+  - tabs are fetched ahead and kept for a short while; Quests sends about a quarter of the data;
+  - slow book sites no longer hold up the first page load.
+- Run `npm run build` then `npm start` for real use. `npm run dev` is always several times slower.

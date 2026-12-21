@@ -25,6 +25,7 @@ export async function POST(req: Request) {
   const customKeys = custom.map((t) => `c_${t._id.toString()}`);
 
   await db.collection("tasks").deleteMany({ userId });
+  await db.collection("trash").deleteMany({ userId });
   await db.collection("penalties").deleteMany({ userId, taskKey: { $in: customKeys } });
 
   if (action === "tasks") {

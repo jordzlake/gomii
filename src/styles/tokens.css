@@ -3,7 +3,7 @@
   --bg: #f3f4f8;
   --bg-2: #e8eaf2;
   --paper: #ffffff;
-  --glass: rgba(255, 255, 255, 0.74);
+  --glass: rgba(255, 255, 255, 0.9);
   --ink: #3a3c58;
   --ink-2: #6a6d8c;
   --ink-3: #9c9eb7;
@@ -46,7 +46,7 @@
   /* Surfaces that differ between light and dark. */
   --btn: #3a3c58;
   --on-btn: #ffffff;
-  --nav-bg: rgba(255, 255, 255, 0.82);
+  --nav-bg: #ffffff;
   --hero-bg: rgba(255, 255, 255, 0.55);
   --hero-a: #fbfbfe;
   --hero-b: #eef0f7;
@@ -62,7 +62,7 @@
     --bg: #12131c;
     --bg-2: #22243a;
     --paper: #1a1b29;
-    --glass: rgba(26, 27, 41, 0.74);
+    --glass: rgba(26, 27, 41, 0.92);
     --ink: #e7e8f4;
     --ink-2: #a8abc8;
     --ink-3: #72769a;
@@ -88,7 +88,7 @@
 
     --btn: #555983;
     --on-btn: #ffffff;
-    --nav-bg: rgba(22, 23, 36, 0.86);
+    --nav-bg: #171826;
     --hero-bg: rgba(26, 27, 41, 0.55);
     --hero-a: #1c1d2d;
     --hero-b: #141522;

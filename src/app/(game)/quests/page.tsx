@@ -4,9 +4,16 @@ import { bookTask, topBooks } from "@/lib/books";
 import { isAvailable, PRESET_CATEGORIES, type ClientTask } from "@/lib/tasks";
 import { tasteOf } from "@/lib/taste";
 import TopBar from "@/components/TopBar";
+import type { SlimTask } from "@/components/QuestsView";
 import QuestsView from "@/components/QuestsView";
 
 export const dynamic = "force-dynamic";
+
+/** The browser already has every built-in quest, so only its state is sent. */
+function slim(t: ClientTask): SlimTask {
+  if (t.custom) return JSON.parse(JSON.stringify(t));
+  return [t.key, (t.available ? 1 : 0) + (t.unlocked ? 2 : 0) + (t.hidden ? 4 : 0), t.fit ?? 0];
+}
 
 export default async function QuestsPage({ searchParams }: { searchParams: { tab?: string } }) {
   const user = (await currentUser())!;
@@ -48,8 +55,8 @@ export default async function QuestsPage({ searchParams }: { searchParams: { tab
       </p>
 
       <QuestsView
-        visible={JSON.parse(JSON.stringify(visible))}
-        hidden={JSON.parse(JSON.stringify(hidden))}
+        visible={visible.map(slim)}
+        hidden={hidden.map(slim)}
         books={JSON.parse(JSON.stringify(shelf))}
         categories={categories}
         personal={Boolean(user.profile)}

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/db";
 import { getUserId } from "@/lib/auth";
+import { replaceCard } from "@/lib/draw";
 
 /**
  * Hiding is per player and covers built-in tasks as well as their own, so the
@@ -22,6 +23,8 @@ export async function PATCH(req: Request) {
     : { $pull: { hiddenTasks: key } };
 
   await db.collection("users").updateOne({ _id: new ObjectId(userId) }, update as never);
+  // A removed card leaves today's hand too, and a fresh one takes its place.
+  if (hidden) await replaceCard(userId, key);
 
   return NextResponse.json({ ok: true, hidden: Boolean(hidden) });
 }

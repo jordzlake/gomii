@@ -1,9 +1,10 @@
 import { ObjectId } from "mongodb";
 import { getDb } from "./db";
-import type { DrawState, SessionUser } from "./auth";
+import type { DrawState, SessionUser, UserDoc } from "./auth";
+import { lastCompletions } from "./queries";
 import { Book, bookTask, findBook } from "./books";
 import { PRESET_TASKS, Task, isAvailable, periodStart, primaryStat } from "./tasks";
-import { STAT_KEYS, StatBlock, StatKey } from "./stats";
+import { STAT_KEYS, StatBlock, StatKey, emptyStats } from "./stats";
 import { tasteOf } from "./taste";
 
 // The daily draw: five cards dealt fresh every morning.
@@ -211,4 +212,31 @@ export async function ensureDraw(user: SessionUser, ctx: Omit<Context, "userId">
 export function doneToday(key: string, last: Record<string, Date>) {
   const at = last[key];
   return Boolean(at && at >= periodStart("daily")!);
+}
+
+/** Swaps one card of today's hand for a new one, free of charge. */
+export async function replaceCard(userId: string, key: string) {
+  const db = await getDb();
+  const user = await db.collection<UserDoc>("users").findOne({ _id: new ObjectId(userId) });
+  const draw = user?.draw;
+  if (!user || !draw || draw.day !== dayKey() || !draw.keys.includes(key)) return;
+  const last = await lastCompletions(userId);
+  if (doneToday(key, last)) return;
+  const keep = (await resolveCards(draw.keys, [])).filter((t) => t.key !== key);
+  const [next] = deal(
+    {
+      userId,
+      level: user.level,
+      stats: { ...emptyStats(), ...user.stats },
+      last,
+      hidden: new Set(user.hiddenTasks ?? []),
+      books: [],
+      taste: await tasteOf({ id: userId, profile: user.profile, hiddenTasks: user.hiddenTasks }),
+    },
+    `${userId}:${draw.day}:replace:${key}`,
+    1,
+    keep,
+    new Set(draw.keys)
+  );
+  if (next) await save(userId, { ...draw, keys: draw.keys.map((k) => (k === key ? next.key : k)) });
 }

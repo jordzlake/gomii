@@ -130,17 +130,23 @@ export default function TaskSheet({
                 <Icon name="external" size={16} /> Open book
               </a>
             )}
-            {task.custom && actions.edit && (
+            {actions.edit && task.unlocked && !task.key.startsWith("b_") && !task.hidden && (
               <button className="btn btn--ghost btn--sm" onClick={() => actions.edit!(task)}>
                 <Icon name="edit" size={16} /> Edit
               </button>
             )}
-            <button className="btn btn--quiet btn--sm" disabled={busy} onClick={() => actions.hide(task, !task.hidden)}>
-              <Icon name={task.hidden ? "eye" : "eyeOff"} size={16} /> {task.hidden ? "Unhide" : "Hide"}
-            </button>
-            {task.custom && actions.remove && (
-              <button className="btn btn--quiet btn--sm" disabled={busy} onClick={() => actions.remove!(task)}>
-                <Icon name="trash" size={16} /> Delete
+            {task.hidden ? (
+              <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => actions.hide(task, false)}>
+                <Icon name="eye" size={16} /> Put back
+              </button>
+            ) : (
+              <button
+                className="btn btn--ghost btn--sm"
+                disabled={busy}
+                onClick={() => (task.custom && actions.remove ? actions.remove(task) : actions.hide(task, true))}
+                data-sfx="none"
+              >
+                <Icon name="trash" size={16} /> Remove
               </button>
             )}
           </div>

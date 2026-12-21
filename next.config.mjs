@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Pages you just left come back instantly. Finishing or changing anything refreshes them.
+  experimental: { staleTimes: { dynamic: 30, static: 180 }, optimizePackageImports: ["gsap"] },
   headers: async () => [
     {
       source: "/sw.js",

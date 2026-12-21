@@ -21,6 +21,7 @@ type Rec = {
 };
 type RecClass = {
   new (): Rec;
+  prototype: object;
   available?: (o: { langs: string[]; processLocally: boolean }) => Promise<string>;
 };
 
@@ -36,95 +37,137 @@ export function speechSupported() {
 
 export type SpeechEnd = "done" | "silent" | "blocked" | "offline" | "stopped";
 
+export type Listening = {
+  /** Stop and drop whatever was said. */
+  cancel: () => void;
+  /** Stop and use what was said so far. */
+  finish: () => void;
+};
+
+const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Adds newly heard words. Some phones repeat everything so far each time. */
+function join(before: string, next: string) {
+  const a = norm(before);
+  const b = norm(next);
+  if (!b || a.endsWith(b)) return before;
+  if (!a || b.startsWith(a)) return next.trim();
+  return `${before} ${next.trim()}`;
+}
+
 /**
- * Listens for one phrase. Calls `onHeard` with every reading the browser
- * offers, best first, or `onEnd` with why there was none. Returns a stop function.
+ * Listens until the person has finished. Waits `patience` ms for the first
+ * word, then until there has been `pause` ms of quiet, so there's time to think
+ * mid-sentence. Calls `onHeard` with every reading the browser offers, best
+ * first, or `onEnd` with why there was none.
  */
 export function listenOnce(o: {
   onInterim: (text: string) => void;
   onHeard: (alternatives: string[], confidence: number) => void;
   onEnd: (why: SpeechEnd) => void;
-}): () => void {
+  patience?: number;
+  pause?: number;
+}): Listening {
   const Rec = engine();
   if (!Rec) {
     o.onEnd("blocked");
-    return () => undefined;
+    return { cancel: () => undefined, finish: () => undefined };
   }
   pauseWake();
-  const rec = new Rec();
+  const patience = o.patience ?? 12_000;
+  const pause = o.pause ?? 2_600;
+  const started = Date.now();
   const lang = navigator.language?.startsWith("en") ? navigator.language : "en-US";
+  let rec: Rec | null = null;
+  let over = false;
   let why: SpeechEnd = "silent";
-  let dead = false;
-  let heard: { alts: string[]; confidence: number } | null = null;
+  let done = ""; // finished sentences, from this and earlier rounds
   let partial = "";
+  let alts: string[] = [];
+  let confidence = 1;
+  let lastHeard = 0;
 
-  rec.lang = lang;
-  rec.interimResults = true;
-  rec.continuous = false;
-  rec.maxAlternatives = 4;
+  const text = () => join(done, partial).trim();
 
-  rec.onresult = (e) => {
-    let text = "";
-    for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript;
-    partial = text.trim();
-    o.onInterim(partial);
-    const last = e.results[e.results.length - 1];
-    if (last.isFinal) {
-      const alts = e.results.length === 1 ? Array.from({ length: last.length }, (_, i) => last[i].transcript.trim()) : [partial];
-      // Some browsers always report 0, which means "unknown", not "unsure".
-      heard = { alts: Array.from(new Set(alts.filter(Boolean))), confidence: last[0].confidence || 1 };
-    }
-  };
-  rec.onerror = (e) => {
-    if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture") why = "blocked";
-    else if (e.error === "network" || e.error === "language-not-supported") why = "offline";
-  };
-  rec.onend = () => {
-    if (dead) return;
-    dead = true;
-    clearTimeout(limit);
-    // Safari sometimes stops without marking the last words as final.
-    if (!heard && partial && why === "silent") heard = { alts: [partial], confidence: 1 };
-    resumeWake();
-    if (heard?.alts.length) o.onHeard(heard.alts, heard.confidence);
-    else o.onEnd(why);
-  };
-
-  const limit = setTimeout(() => rec.stop(), 12_000);
-  const begin = () => {
-    if (dead) return;
+  const close = (use: boolean) => {
+    if (over) return;
+    over = true;
+    clearInterval(clock);
+    const r = rec;
+    rec = null;
     try {
-      rec.start();
+      r?.abort();
     } catch {
-      dead = true;
-      clearTimeout(limit);
-      resumeWake();
-      o.onEnd("blocked");
+      /* already stopped */
+    }
+    resumeWake();
+    const t = text();
+    if (use && t) o.onHeard(Array.from(new Set([t, ...(norm(alts[0] ?? "") === norm(t) ? alts.slice(1) : [])])), confidence);
+    else o.onEnd(use ? why : "stopped");
+  };
+
+  const clock = setInterval(() => {
+    const now = Date.now();
+    if (lastHeard ? now - lastHeard > pause : now - started > patience) close(true);
+    else if (now - started > 60_000) close(true);
+  }, 150);
+
+  const round = (local: boolean) => {
+    if (over) return;
+    const r = new Rec();
+    rec = r;
+    r.lang = lang;
+    r.interimResults = true;
+    r.continuous = true;
+    r.maxAlternatives = 4;
+    if (local) r.processLocally = true;
+    const base = done;
+    r.onresult = (e) => {
+      if (over || rec !== r) return;
+      lastHeard = Date.now();
+      let fixed = base;
+      let live = "";
+      for (let i = 0; i < e.results.length; i++) {
+        const res = e.results[i];
+        if (res.isFinal) {
+          fixed = join(fixed, res[0].transcript);
+          // Some browsers always report 0, which means "unknown", not "unsure".
+          confidence = res[0].confidence || 1;
+          alts = Array.from({ length: res.length }, (_, k) => res[k].transcript.trim()).filter(Boolean);
+        } else live = join(live, res[0].transcript);
+      }
+      done = fixed;
+      partial = live;
+      o.onInterim(text());
+    };
+    r.onerror = (e) => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture") why = "blocked";
+      else if (e.error === "network" || e.error === "language-not-supported") why = "offline";
+    };
+    r.onend = () => {
+      if (over || rec !== r) return;
+      done = text();
+      partial = "";
+      if (why === "blocked" || why === "offline") return close(true);
+      // The browser gave up early. Keep going until it's really quiet.
+      setTimeout(() => round(local), 120);
+    };
+    try {
+      r.start();
+    } catch {
+      why = "blocked";
+      close(true);
     }
   };
 
   // Newer Chrome can recognise speech on the device. Use that when it's installed.
-  if (Rec.available && "processLocally" in rec) {
+  if (Rec.available && "processLocally" in Rec.prototype) {
     Rec.available({ langs: [lang], processLocally: true })
-      .then((s) => {
-        if (s === "available") rec.processLocally = true;
-      })
-      .catch(() => undefined)
-      .finally(begin);
-  } else begin();
+      .then((s) => round(s === "available"))
+      .catch(() => round(false));
+  } else round(false);
 
-  return () => {
-    if (dead) return;
-    dead = true;
-    clearTimeout(limit);
-    try {
-      rec.abort();
-    } catch {
-      /* never started */
-    }
-    resumeWake();
-    o.onEnd("stopped");
-  };
+  return { cancel: () => close(false), finish: () => close(true) };
 }
 
 // ------------------------------------------------------------- "Hey Miimii"
@@ -223,7 +266,7 @@ function runWake() {
       clearTimeout(settle);
       // Let them finish the sentence; if they stop, go with what was said.
       if (last.isFinal) fire(rest);
-      else settle = setTimeout(() => fire(rest), rest ? 1800 : 1100);
+      else settle = setTimeout(() => fire(rest), rest ? 2600 : 1300);
       return;
     }
   };

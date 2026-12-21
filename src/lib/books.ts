@@ -105,11 +105,21 @@ async function gutenbergPopular(): Promise<Book[]> {
 }
 
 let memo: { at: number; books: Book[] } | null = null;
+let loading: Promise<Book[]> | null = null;
 
-/** Trending and classic books, interleaved so both kinds show up. */
+/** Trending and classic books. A slow book site never holds a page up: a built-in list covers it. */
 export async function topBooks(): Promise<Book[]> {
   if (memo && Date.now() - memo.at < DAY * 1000) return memo.books;
+  loading ??= loadBooks().finally(() => {
+    loading = null;
+  });
+  if (memo) return memo.books; // yesterday's list, while today's loads
+  const late = new Promise<Book[]>((r) => setTimeout(() => r(FALLBACK), 500));
+  return Promise.race([loading.catch(() => FALLBACK), late]);
+}
 
+/** Interleaves both sources so each shows up. */
+async function loadBooks(): Promise<Book[]> {
   const [ol, pg] = await Promise.all([
     openLibraryTrending().catch(() => [] as Book[]),
     gutenbergPopular().catch(() => [] as Book[]),

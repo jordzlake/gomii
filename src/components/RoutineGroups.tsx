@@ -87,6 +87,7 @@ function Lattice({ tasks, onOpen }: { tasks: ClientTask[]; onOpen: (t: ClientTas
             task={t}
             index={i}
             onOpen={onOpen}
+            still
             style={{ ["--col" as string]: col, ["--row" as string]: Math.floor(i / PER_ROW) + (col % 2 ? 0.5 : 0) }}
           />
         );

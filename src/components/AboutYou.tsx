@@ -11,7 +11,7 @@ import { AIM_IDEAS, INTERESTS, splitAims, type Pace, type PlannedTask, type Prof
 import { DIFFICULTY, STATS } from "@/lib/stats";
 import { REPEAT_LABEL, type Repeat } from "@/lib/taskMeta";
 import { burstFrom, reducedMotion, shower } from "@/lib/fx";
-import { listenOnce, speechSupported } from "@/lib/speech";
+import { listenOnce, speechSupported, type Listening } from "@/lib/speech";
 import { sfx } from "@/lib/sound";
 
 // A short chat with Miimii: what you want, what you like, how much time you
@@ -58,7 +58,7 @@ export default function AboutYou({ name, profile, fresh }: { name: string; profi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mic, setMic] = useState<"none" | "ready" | "on">("none");
-  const stop = useRef<(() => void) | null>(null);
+  const stop = useRef<Listening | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const add = useRef<HTMLButtonElement>(null);
 
@@ -98,7 +98,7 @@ export default function AboutYou({ name, profile, fresh }: { name: string; profi
   }, [step, open]);
 
   useEffect(() => {
-    if (!open) stop.current?.();
+    if (!open) stop.current?.cancel();
     const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     if (open) window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -110,7 +110,7 @@ export default function AboutYou({ name, profile, fresh }: { name: string; profi
 
   function dictate() {
     if (mic === "on") {
-      stop.current?.();
+      stop.current?.finish();
       return;
     }
     setMic("on");
@@ -333,7 +333,7 @@ export default function AboutYou({ name, profile, fresh }: { name: string; profi
               </button>
             )}
             {step < 2 && (
-              <button className="btn" onClick={() => { stop.current?.(); setStep(step + 1); }} disabled={step === 1 && !said.length && !likes.length}>
+              <button className="btn" onClick={() => { stop.current?.finish(); setStep(step + 1); }} disabled={step === 1 && !said.length && !likes.length}>
                 Next
               </button>
             )}

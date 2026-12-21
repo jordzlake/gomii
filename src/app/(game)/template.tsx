@@ -16,7 +16,9 @@ export default function Template({ children }: { children: React.ReactNode }) {
     const el = ref.current;
     if (!el || reducedMotion()) return;
     const ctx = gsap.context(() => {
-      gsap.from(".btn, .filter, .seg, .icon-btn", {
+      const near = (e: Element) => e.getBoundingClientRect().top < innerHeight;
+      const buttons = gsap.utils.toArray<HTMLElement>(".btn, .filter, .seg, .icon-btn").slice(0, 24).filter(near);
+      if (buttons.length) gsap.from(buttons, {
         x: -26,
         opacity: 0,
         duration: 0.36,
@@ -25,8 +27,8 @@ export default function Template({ children }: { children: React.ReactNode }) {
         delay: 0.14,
         clearProps: "transform,opacity",
       });
-      const dias = gsap.utils.toArray<HTMLElement>(".dia").filter((d) => !d.closest(".cluster")).slice(0, 36);
-      gsap.from(dias, {
+      const dias = gsap.utils.toArray<HTMLElement>(".dia").filter((d) => !d.closest(".cluster")).slice(0, 24).filter(near);
+      if (dias.length) gsap.from(dias, {
         scale: 0.6,
         rotate: -12,
         duration: 0.6,

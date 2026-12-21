@@ -13,7 +13,10 @@ export default function TaskCard({
   index,
   onOpen,
   style,
+  still = false,
 }: {
+  /** Draw a still icon: long lists of animated ones are heavy. */
+  still?: boolean;
   task: ClientTask;
   index: number;
   onOpen: (t: ClientTask) => void;
@@ -31,7 +34,7 @@ export default function TaskCard({
       aria-label={`${c.title}${c.done ? ", done" : ""}`}
     >
       <div className="card-body">
-        <Emoji name={c.icon} size={42} animated />
+        <Emoji name={c.icon} size={42} animated={!still} />
         <div className="card-diff">{c.key.startsWith("b_") ? "Book pick" : d.label}</div>
         <div className="card-title">{c.title}</div>
         <div className="card-gains">

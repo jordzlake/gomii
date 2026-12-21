@@ -15,6 +15,20 @@ export async function POST(req: Request) {
   if (!userId) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
 
   const body = await req.json();
+
+  // Undo a removal: the task comes back exactly as it was, history included.
+  if (typeof body.restore === "string") {
+    const id = body.restore.startsWith("c_") ? body.restore.slice(2) : "";
+    if (!ObjectId.isValid(id)) return NextResponse.json({ error: "Unknown task." }, { status: 400 });
+    const db = await getDb();
+    const kept = await db.collection("trash").findOne({ _id: new ObjectId(id), userId });
+    if (!kept) return NextResponse.json({ error: "That task can't be brought back." }, { status: 404 });
+    const { removedAt: _gone, ...doc } = kept;
+    await db.collection("tasks").insertOne(doc);
+    await db.collection("trash").deleteOne({ _id: kept._id, userId });
+    return NextResponse.json({ ok: true, key: body.restore });
+  }
+
   const title = String(body.title ?? "").trim();
   const category = String(body.category ?? "").trim() || "Custom";
   const difficulty = body.difficulty as Difficulty;
@@ -118,6 +132,13 @@ export async function DELETE(req: Request) {
   if (!ObjectId.isValid(id)) return NextResponse.json({ error: "Unknown task." }, { status: 400 });
 
   const db = await getDb();
-  await db.collection("tasks").deleteOne({ _id: new ObjectId(id), userId });
+  const _id = new ObjectId(id);
+  const doc = await db.collection("tasks").findOne({ _id, userId });
+  if (!doc) return NextResponse.json({ error: "Unknown task." }, { status: 404 });
+  // Kept aside so it can be undone. Only the latest few are held on to.
+  await db.collection("trash").insertOne({ ...doc, removedAt: new Date() });
+  await db.collection("tasks").deleteOne({ _id, userId });
+  const old = (await db.collection("trash").find({ userId }).sort({ removedAt: -1 }).toArray()).slice(20);
+  if (old.length) await db.collection("trash").deleteMany({ _id: { $in: old.map((d) => d._id) } });
   return NextResponse.json({ ok: true });
 }

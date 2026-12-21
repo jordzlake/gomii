@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { aiEnabled, setAiEnabled, useAiStatus } from "@/lib/ai/client";
 import { mascotEnabled, setMascotEnabled } from "./Mascot";
 import { setWakeEnabled, speechSupported, wakeEnabled } from "@/lib/speech";
+import { setVoiceOn, speak, voiceOn } from "@/lib/speak";
 import { sfx } from "@/lib/sound";
 
 /** Switches for Miimii and the on-device model, on the You page. */
@@ -11,12 +12,14 @@ export default function AiSettings() {
   const ai = useAiStatus();
   const [gem, setGem] = useState(true);
   const [model, setModel] = useState(true);
+  const [talks, setTalks] = useState(true);
   const [wake, setWake] = useState(false);
   const [canHear, setCanHear] = useState(false);
 
   useEffect(() => {
     setGem(mascotEnabled());
     setModel(aiEnabled());
+    setTalks(voiceOn());
     setCanHear(speechSupported());
     const sync = () => setWake(wakeEnabled());
     sync();
@@ -40,7 +43,7 @@ export default function AiSettings() {
       <div className="track-row panel panel--flat" style={{ marginTop: 10 }}>
         <div>
           <b>Miimii, your coach</b>
-          <div className="muted" style={{ fontSize: 14 }}>Adds and ticks off tasks when you talk, suggests what to do next, and picks stats.</div>
+          <div className="muted" style={{ fontSize: 14 }}>Adds, changes and ticks off tasks when you talk, suggests what to do next, and picks stats.</div>
         </div>
         <button
           className={`switch ${gem ? "switch--on" : ""}`}
@@ -53,6 +56,28 @@ export default function AiSettings() {
             setGem(next);
             setMascotEnabled(next);
             sfx(next ? "select" : "close");
+          }}
+        >
+          <span />
+        </button>
+      </div>
+      <div className="track-row panel panel--flat" style={{ marginTop: 10 }}>
+        <div>
+          <b>Miimii&apos;s voice</b>
+          <div className="muted" style={{ fontSize: 14 }}>Answers out loud, only while you&apos;re talking to Miimii.</div>
+        </div>
+        <button
+          className={`switch ${talks ? "switch--on" : ""}`}
+          role="switch"
+          aria-checked={talks}
+          aria-label="Miimii's voice"
+          data-sfx="none"
+          onClick={() => {
+            const next = !talks;
+            setTalks(next);
+            setVoiceOn(next);
+            if (next) speak("Hi! I'm Miimii.");
+            else sfx("close");
           }}
         >
           <span />

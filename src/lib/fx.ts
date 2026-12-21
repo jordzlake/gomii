@@ -50,10 +50,12 @@ export function glowSprite(color: string, hot: boolean) {
 /** Draws one glow with a faint chromatic fringe, like light through a lens. */
 function drawGlow(g: CanvasRenderingContext2D, x: number, y: number, size: number, color: string, alpha: number, hot: boolean) {
   const s = glowSprite(color, hot);
-  const fringe = Math.max(1, size * 0.08);
-  g.globalAlpha = alpha * 0.35;
-  g.drawImage(glowSprite("#ff6fb0", hot), x - size / 2 - fringe, y - size / 2, size, size);
-  g.drawImage(glowSprite("#6fe3ff", hot), x - size / 2 + fringe, y - size / 2, size, size);
+  if (size > 15) {
+    const fringe = size * 0.08;
+    g.globalAlpha = alpha * 0.35;
+    g.drawImage(glowSprite("#ff6fb0", hot), x - size / 2 - fringe, y - size / 2, size, size);
+    g.drawImage(glowSprite("#6fe3ff", hot), x - size / 2 + fringe, y - size / 2, size, size);
+  }
   g.globalAlpha = alpha;
   g.drawImage(s, x - size / 2, y - size / 2, size, size);
 }
@@ -95,7 +97,7 @@ function ensureLayer() {
   document.body.appendChild(layer);
   lctx = layer.getContext("2d");
   const size = () => {
-    dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    dpr = Math.min(window.devicePixelRatio || 1, 1.25);
     layer!.width = innerWidth * dpr;
     layer!.height = innerHeight * dpr;
   };
@@ -132,7 +134,7 @@ function loop() {
       p.y += p.vy;
     }
     p.trail.push([p.x, p.y]);
-    if (p.trail.length > 7) p.trail.shift();
+    if (p.trail.length > 4) p.trail.shift();
     // Flights stay bright until they land; everything else fades as it goes.
     const k = p.to ? Math.min(1, (1 - p.life / p.max) * 5) : 1 - p.life / p.max;
     g.globalCompositeOperation = p.hot ? "lighter" : "source-over";
@@ -144,18 +146,22 @@ function loop() {
   g.globalAlpha = 1;
   g.globalCompositeOperation = "source-over";
   if (parts.length) requestAnimationFrame(loop);
-  else running = false;
+  else {
+    running = false;
+    layer.style.display = "none"; // an empty full-screen layer still costs time
+  }
 }
 
 function kick() {
   if (!running) {
     running = true;
+    if (layer) layer.style.display = "";
     requestAnimationFrame(loop);
   }
 }
 
 function trim() {
-  if (parts.length > 420) parts.splice(0, parts.length - 420);
+  if (parts.length > 260) parts.splice(0, parts.length - 260);
   kick();
 }
 
@@ -303,4 +309,17 @@ export function coloursOf(el: Element): string[] | undefined {
     }
   }
   return undefined;
+}
+
+/** One slow ambient wisp. A plain element, so it costs next to nothing. */
+export function mote(x: number, y: number, color?: string) {
+  if (document.getElementsByClassName("mote").length > 10) return;
+  const el = document.createElement("i");
+  el.className = "mote";
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+  el.style.setProperty("--m", color ?? IRIDESCENT[(Math.random() * IRIDESCENT.length) | 0]);
+  el.style.setProperty("--dx", `${((Math.random() - 0.5) * 34).toFixed(0)}px`);
+  el.onanimationend = () => el.remove();
+  document.body.appendChild(el);
 }

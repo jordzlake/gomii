@@ -7,7 +7,10 @@ import TaskSheet from "./TaskSheet";
 import TaskEditor from "./TaskEditor";
 import RewardOverlay, { Reward } from "./RewardOverlay";
 import type { ClientTask } from "@/lib/taskMeta";
+import { removeTask } from "@/lib/taskActions";
 import { sfx } from "@/lib/sound";
+
+type Toast = string | { text: string; undo: () => void };
 
 async function call(url: string, method: string, body?: unknown) {
   const res = await fetch(url, {
@@ -29,11 +32,11 @@ export function useTaskFlow({ categories = [] as string[], onSwapped }: { catego
   const [editing, setEditing] = useState<ClientTask | null>(null);
   const [reward, setReward] = useState<Reward | null>(null);
   const [busy, setBusy] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
 
   useEffect(() => {
     if (!toast) return;
-    const id = setTimeout(() => setToast(null), 2600);
+    const id = setTimeout(() => setToast(null), typeof toast === "string" ? 2600 : 6500);
     return () => clearTimeout(id);
   }, [toast]);
 
@@ -82,7 +85,8 @@ export function useTaskFlow({ categories = [] as string[], onSwapped }: { catego
       setBusy(false);
       setOpen(null);
       sfx(hidden ? "close" : "select");
-      setToast(hidden ? "Hidden. Find it under Hidden on Quests." : "Back on the board.");
+      if (hidden) setToast({ text: `Removed “${t.title}”`, undo: () => hide(t, false) });
+      else setToast("Back on the board.");
       router.refresh();
     },
     [router]
@@ -90,12 +94,23 @@ export function useTaskFlow({ categories = [] as string[], onSwapped }: { catego
 
   const remove = useCallback(
     async (t: ClientTask) => {
-      if (!window.confirm(`Delete “${t.title}”? This cannot be undone.`)) return;
       setBusy(true);
-      await call(`/api/tasks?key=${encodeURIComponent(t.key)}`, "DELETE");
+      const r = await removeTask(t);
       setBusy(false);
       setOpen(null);
-      setToast("Deleted.");
+      sfx(r.ok ? "close" : "error");
+      setToast(
+        r.ok
+          ? {
+              text: `Removed “${t.title}”`,
+              undo: async () => {
+                await r.undo?.();
+                setToast("Back on the board.");
+                router.refresh();
+              },
+            }
+          : r.error ?? "Could not remove that."
+      );
       router.refresh();
     },
     [router]
@@ -124,11 +139,16 @@ export function useTaskFlow({ categories = [] as string[], onSwapped }: { catego
       {reward && <RewardOverlay reward={reward} onClose={() => setReward(null)} />}
       {toast && (
         <div className="toast" role="status">
-          {toast}
+          {typeof toast === "string" ? toast : (
+            <>
+              {toast.text}
+              <button className="toast-undo" onClick={toast.undo}>Undo</button>
+            </>
+          )}
         </div>
       )}
     </Portal>
   );
 
-  return { open: setOpen, complete, setToast, ui };
+  return { open: setOpen, edit: setEditing, complete, setToast, ui };
 }

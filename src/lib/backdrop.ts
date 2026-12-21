@@ -456,7 +456,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, opts: BackdropOptions =
 
   const resize = () => {
     const r = canvas.getBoundingClientRect();
-    ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+    ratio = 1; // pale, soft shapes: extra pixels cost a lot and show nothing
     w = r.width;
     h = r.height;
     canvas.width = Math.max(1, w * ratio);
@@ -479,7 +479,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, opts: BackdropOptions =
 
   const frame = (t: number) => {
     raf = requestAnimationFrame(frame);
-    if (t - last < 30) return;
+    if (t - last < 80) return;
     last = t;
     px += (tx - px) * 0.03;
     py += (ty - py) * 0.03;

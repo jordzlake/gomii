@@ -5,6 +5,8 @@ import { tokens } from "@/lib/ai/lexical";
 import type { ClientTask, Repeat } from "@/lib/taskMeta";
 import type { Difficulty } from "@/lib/stats";
 
+export type Change = { title?: string; repeat?: Repeat; difficulty?: Difficulty | "easier" | "harder" };
+
 export type Heard =
   | { kind: "cancel" }
   | { kind: "undo" }
@@ -14,14 +16,22 @@ export type Heard =
   /** `sure` is false for "finish the report": it could be a new task or a tick. */
   | { kind: "done"; what: string; sure: boolean; whole: string }
   /** `bare` means there was no "add": it could also be the name of an open task. */
-  | { kind: "add"; title: string; repeat: Repeat | null; odd: boolean; bare: boolean }
+  | { kind: "add"; title: string; repeat: Repeat | null; bare: boolean }
+  | { kind: "remove"; what: string; whole: string }
+  | { kind: "change"; what: string; to: Change; whole: string }
+  /** "Edit the laundry": what to change wasn't said. */
+  | { kind: "edit"; what: string; whole: string }
   | { kind: "nothing" };
 
 const DAY = "(?:mon|tues|wednes|thurs|fri|satur|sun)day";
 
-/** Rhythms gomii doesn't have. Worth asking about rather than guessing. */
-const ODD =
-  /\b(?:every (?:other|second|third|\d+|two|three|four|few) (?:days?|weeks?|months?)|(?:twice|two times|three times|four times|five times|\d+ times|\d+x) (?:a|per|every) (?:day|week|month|year)|every weekday|on weekdays|fortnightly|bi-?weekly|quarterly)\b/i;
+/** Rhythms gomii doesn't have: the nearest one is assumed, and the words stay in the name. */
+const NEAREST: [RegExp, Repeat][] = [
+  [/\b(?:(?:once|twice|two times|three times|\d+ times|\d+x|a few times|several times) (?:a|per|every|each) day|every weekday|(?:on )?weekdays|every (?:other|second|two|2|three|3|few|couple of) days?|every few days|every hour|hourly)\b/i, "daily"],
+  [/\b(?:(?:twice|two times|three times|four times|five times|\d+ times|\d+x|a few times|a couple of times|several times) (?:a|per|every|each) week|every (?:four|five|six|4|5|6) days|every (?:other|second|two|2|three|3|few) weeks?|fortnightly|every fortnight|bi-?weekly)\b/i, "weekly"],
+  [/\b(?:(?:twice|two times|three times|\d+ times|a few times) (?:a|per|every|each) month|every (?:other|second|two|2|three|3|six|6|few) months?|quarterly)\b/i, "monthly"],
+  [/\b(?:(?:twice|two times|\d+ times|a few times) (?:a|per|every|each) year|every (?:other|second|two|2) years?)\b/i, "yearly"],
+];
 
 type Rule = [RegExp, Repeat, string | ((m: RegExpMatchArray) => string)];
 const RULES: Rule[] = [
@@ -58,20 +68,35 @@ function sentence(s: string) {
 }
 
 /** Pulls "every Monday" and friends out of a phrase. */
-export function takeRepeat(text: string): { rest: string; repeat: Repeat | null; odd: boolean } {
-  if (ODD.test(text)) return { rest: tidy(text.replace(ODD, " ")), repeat: null, odd: true };
+export function takeRepeat(text: string): { rest: string; repeat: Repeat | null } {
+  for (const [re, repeat] of NEAREST) if (re.test(text)) return { rest: tidy(text), repeat };
   for (const [re, repeat, put] of RULES) {
     const m = text.match(re);
     if (!m) continue;
     const word = typeof put === "string" ? put : put(m);
-    return { rest: tidy(text.replace(re, ` ${word} `)), repeat, odd: false };
+    return { rest: tidy(text.replace(re, ` ${word} `)), repeat };
   }
-  if (ONCE_KEEP.test(text)) return { rest: tidy(text), repeat: "once", odd: false };
-  return { rest: tidy(text), repeat: null, odd: false };
+  if (ONCE_KEEP.test(text)) return { rest: tidy(text), repeat: "once" };
+  return { rest: tidy(text), repeat: null };
 }
 
-const HELLO = /^(?:(?:hey|hi|ok|okay|hello|um+|uh+|so|well)[,\s]+)*(?:(?:wisp|mii?mii?|mimi|me ?me|mimmy|meemee)[,\s]+)?(?:(?:can|could|would) you\s+)?(?:please\s+)?/i;
-const WISH = /^i(?:'d| would)? ?(?:also )?(?:want|need|like|love|have|should|must|plan|gotta|got|wanna)\b(?: to)?\s*/i;
+const HELLO =
+  /^(?:(?:hey|hi|ok|okay|hello|um+|uh+|er+|hmm+|so|well|like|yeah|yes|alright|right|oh|and|now|actually|maybe|perhaps|just)[,\s]+)*(?:(?:wisp|mii?mii?|mimi|me ?me|mimmy|meemee)[,\s]+)?(?:(?:can|could|would|will) (?:you|we|i)\s+)?(?:please\s+)?(?:(?:maybe|just|also)\s+)?/i;
+/** All the ways people wind up to a task. Peeled off one after another. */
+const WISH = new RegExp(
+  "^(?:" +
+    [
+      "i (?:think|guess|feel like|suppose|reckon|was wondering if)(?: that)?(?= (?:i|we)\\b)",
+      "(?:i|we)(?:'m| am|'re| are| was| were|'ve| have)? ?(?:been )?thinking(?: of| about| that)?",
+      "(?:i|we)(?:'d| would|'m| am|'re| are|'ve| have)? ?(?:really |also |probably |maybe |just |still )*(?:want(?:ed)?|need(?:ed)?|like|love|have|has|had|should|could|might|must|plan(?:ning)?|gotta|got(?= to\\b)|wanna|gonna|going|trying|try|hoping|hope|wish|supposed|better)(?= )(?: to\\b)?",
+      "help me|remember to|remember|don't (?:let me )?forget(?: to)?|do not forget(?: to)?|make sure(?: (?:to|that i|i))?|let me",
+      "it would be (?:nice|good|great) to|(?:my|the) (?:new )?(?:task|goal|plan) is(?: to)?|note down|schedule|put down",
+      "probably|maybe|just|also|start by|(?:start|begin|get back to|get into)(?= \\w+ing\\b)",
+    ].join("|") +
+    ")\\s+",
+  "i"
+);
+const THANKS = /[\s,]+(?:please|thanks|thank you|for me|okay|ok|if you can|or something|i guess|i think)$/i;
 const ADD =
   /^(?:(?:add|create|make|set(?: up)?|start|put(?: in)?)\s+(?:me\s+)?(?:an?\s+|the\s+)?(?:new\s+)?(?:(daily|weekly|monthly|yearly|one[- ]?off|one[- ]time)\s+)?(?:task|reminder|habit|routine|quest)\b\s*(?:called|named|to|for|that says)?|add|new\s+(?:task|habit|routine)\b\s*(?:called|named|to|for)?|remind me to|let'?s)[\s:,]+/i;
 const TO_LIST = /\s+(?:to|on|in) (?:my |the )?(?:to-?do ?)?(?:list|tasks|board|routines|quests)$/i;
@@ -88,52 +113,95 @@ const DONE_MAYBE = /^(?:check|tick|mark|complete|finish)\s+(.+)$/i;
 const DONE_PAST = /^i(?:'ve| have)?\s+(?:just |already |finally )?(?!want|need|like|love|have|should|must|will|can|am|plan|gotta|got to|wanna|would|think|don't|do\b)(\w+.*)$/i;
 
 /** Reads one utterance. */
-export function understand(raw: string): Heard {
-  const text = tidy(raw.replace(HELLO, "").replace(/[“”"]/g, ""));
+/** `literal` skips "remove" and "change", for when they turned out to be part of a task. */
+export function understand(raw: string, literal = false): Heard {
+  let text = tidy(raw.replace(/[“”"]/g, "").replace(HELLO, ""));
+  for (let i = 0; i < 2; i++) text = tidy(text.replace(THANKS, ""));
   if (text.length < 2 || /^(?:add|new|create|make|do|done|check|finish)(?: (?:a |an )?(?:new )?task)?$/i.test(text)) return { kind: "nothing" };
   if (/^(?:cancel|never ?mind|stop|forget it|close|quit|exit|nothing|go away)$/i.test(text)) return { kind: "cancel" };
   if (/^(?:undo|undo that|remove that|delete that|take that back)$/i.test(text)) return { kind: "undo" };
   if (/\b(?:make|build|create|generate|give|plan|suggest)\b.*\b(?:me|my|new)\b.*\b(?:list|plan|tasks|routine for me|ideas)\b|^(?:suggest|recommend) (?:some )?(?:tasks|something)/i.test(text)) return { kind: "plan" };
   if (/^(?:what|show|list|read|which|how many)\b.*\b(?:left|to ?do|tasks?|today|remaining|open|due|next)\b/i.test(text)) return { kind: "list" };
 
+  if (!literal) {
+    const gone = text.match(/^(?:delete|remove|get rid of|erase|cancel|scrap|forget about|i don't (?:want|need)(?: to do)?(?: the)?)\s+(?:the |my |that )?(.+?)(?:\s+(?:task|habit|routine|quest|one))?(?:\s+(?:any ?more|from (?:my |the )?(?:list|tasks|board)))?$/i);
+    if (gone) return { kind: "remove", what: tidy(gone[1]), whole: text };
+
+    const what = "(?:the |my )?(.+?)(?: task| habit| routine)?";
+    const to =
+      text.match(new RegExp(`^(?:rename|change|edit|update|switch|move|set|turn|call|replace)\\s+${what}\\s+(?:to be |to|into|with|as)\\s+(.+)$`, "i")) ??
+      text.match(new RegExp(`^(?:make|set|turn|do)\\s+${what}\\s+(?:a )?((?:daily|weekly|monthly|yearly|once|just once|a one[- ]?off|every \\w+(?: \\w+)?|(?:much |a (?:bit|little) )?(?:easier|harder)|easy|normal|medium|hard|very hard|special))$`, "i"));
+    if (to) {
+      const c = readChange(to[2]);
+      if (c) return { kind: "change", what: tidy(to[1]), to: c, whole: text };
+    }
+    const edit = text.match(new RegExp(`^(?:edit|change|update|rename|modify|fix)\\s+${what}$`, "i"));
+    if (edit) return { kind: "edit", what: tidy(edit[1]), whole: text };
+  }
+
   const add = text.match(ADD);
-  const wish = add ? null : text.match(WISH);
-  if (add || wish) {
+  let body = add ? text.slice(add[0].length) : text;
+  let wished = false;
+  for (let i = 0; i < 6 && !(DONE_SURE.some((re) => re.test(body)) && !wished); i++) {
+    const w = body.match(WISH);
+    if (!w || w[0].length >= body.length) break;
+    body = body.slice(w[0].length);
+    wished = true;
+  }
+  if (add || wished) {
     const said = add?.[1];
-    const body = text.slice((add ?? wish)![0].length).replace(TO_LIST, "");
-    const r = takeRepeat(body);
+    const r = takeRepeat(body.replace(TO_LIST, ""));
     const repeat = r.repeat ?? (said ? takeRepeat(said).repeat : null);
-    if (r.rest.length < 2) return { kind: "nothing" };
-    return { kind: "add", title: sentence(r.rest), repeat, odd: r.odd && !said, bare: false };
+    if (r.rest.length < 3 || /^(?:to|do|the|a|it)$/i.test(r.rest)) return { kind: "nothing" };
+    return { kind: "add", title: sentence(r.rest), repeat, bare: false };
   }
 
   for (const re of DONE_SURE) {
     const m = text.match(re);
-    if (m) return { kind: "done", what: tidy(m[1]), sure: true, whole: sentence(text) };
+    if (m) return { kind: "done", what: tidy(m[1]), sure: true, whole: sentence(m[1].replace(/^(?:my|the)\s+/i, "")) };
   }
   const past = text.match(DONE_PAST);
-  if (past) return { kind: "done", what: tidy(past[1]), sure: true, whole: sentence(past[1]) };
+  // "I read every night" is a plan, not something finished.
+  if (past && takeRepeat(past[1]).repeat && !ONCE_KEEP.test(past[1])) {
+    const p = takeRepeat(past[1]);
+    return { kind: "add", title: sentence(p.rest), repeat: p.repeat, bare: false };
+  }
+  if (past) return { kind: "done", what: tidy(past[1]), sure: true, whole: sentence(past[1].replace(/^\w+/, (w) => PAST[w.toLowerCase()] ?? w)) };
 
   const r = takeRepeat(text);
   const maybe = text.match(DONE_MAYBE);
   // "Finish the report every week" has a rhythm, so it's a new task.
-  if (maybe && !r.repeat && !r.odd) return { kind: "done", what: tidy(maybe[1]), sure: false, whole: sentence(text) };
+  if (maybe && !r.repeat) return { kind: "done", what: tidy(maybe[1]), sure: false, whole: sentence(text) };
   if (r.rest.length < 2) return { kind: "nothing" };
-  return { kind: "add", title: sentence(r.rest), repeat: r.repeat, odd: r.odd, bare: !r.repeat && !r.odd };
+  return { kind: "add", title: sentence(r.rest), repeat: r.repeat, bare: !r.repeat };
 }
 
 /** The answer to "how often?". */
-export function readRepeat(raw: string): Repeat | "odd" | null {
+export function readRepeat(raw: string): Repeat | null {
   const r = takeRepeat(raw);
-  if (r.odd) return "odd";
   if (r.repeat) return r.repeat;
   const t = raw.toLowerCase();
+  if (/\b(?:know|sure|idea|you (?:pick|choose|decide)|whatever|whenever)\b/.test(t)) return null;
   if (/\b(?:days?|mornings?|nights?)\b/.test(t)) return "daily";
   if (new RegExp(`\\bweeks?\\b|\\b${DAY}s?\\b`).test(t)) return "weekly";
   if (/\bmonths?\b/.test(t)) return "monthly";
   if (/\byears?\b/.test(t)) return "yearly";
-  if (/\b(?:once|one|never|no|nope|not|doesn't|don't|single)\b/.test(t)) return "once";
+  if (/\b(?:once|one|1|never|no|nope|not|doesn't|don't|single|time)\b/.test(t)) return "once";
   return null;
+}
+
+/** What "to weekly", "to harder" or "to read 20 pages" changes. */
+export function readChange(raw: string): Change | null {
+  const t = tidy(raw);
+  if (/\b(easier|harder)\b/i.test(t)) return { difficulty: /easier/i.test(t) ? "easier" : "harder" };
+  const d = /^(?:be )?(?:an? )?(?:easy|normal|medium|hard|very hard|special)(?: task)?$/i.test(t) ? readDifficulty(t) : null;
+  if (d && d !== "you") return { difficulty: d };
+  for (const [re, repeat] of NEAREST) if (!tidy(t.replace(re, ""))) return { repeat };
+  const r = takeRepeat(t);
+  const only = /^(?:be )?(?:an? )?(?:on \w+days?|at the weekend|in the \w+|at night)?$/i.test(r.rest);
+  if (r.repeat && only) return { repeat: r.repeat };
+  if (r.rest.length < 2) return null;
+  return { title: sentence(r.rest), ...(r.repeat ? { repeat: r.repeat } : {}) };
 }
 
 /** The answer to "how hard?". */
@@ -183,7 +251,7 @@ export type Match = { task: ClientTask; score: number };
 
 const same = (a: string, b: string) => a === b || (a.length > 3 && b.length > 3 && (a.startsWith(b) || b.startsWith(a)));
 /** "Practise" and "20" say little about which task it is. */
-const weight = (w: string) => (/^\d+$|^(?:practis|task|thing|som|daily|session|work)$/.test(w) ? 0.3 : 1);
+const weight = (w: string) => (/^\d+$|^(?:practis|learn|play|start|task|thing|som|daily|session|work)$/.test(w) ? 0.3 : 1);
 const sum = (ws: string[]) => ws.reduce((n, w) => n + weight(w), 0);
 
 /** The tasks someone probably means, best first. Scores run 0 to 1. */

@@ -10,6 +10,7 @@ import { getAvatar } from "@/data/emoji";
 import TopBar from "@/components/TopBar";
 import Hero from "@/components/Hero";
 import DrawDeck from "@/components/DrawDeck";
+import Suggestions from "@/components/Suggestions";
 import RoutineGroups from "@/components/RoutineGroups";
 import Emoji from "@/components/Emoji";
 import Diamond from "@/components/Diamond";
@@ -111,6 +112,8 @@ export default async function TodayPage() {
         bonusClaimed={draw.bonus}
         bonusXp={DECK_BONUS.xp}
       />
+
+      <Suggestions categories={categories} />
 
       <div className="section-head">
         <h2>Your tasks</h2>
