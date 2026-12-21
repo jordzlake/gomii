@@ -31,6 +31,8 @@ type Env = {
   /** The larger screen side, so sizes scale with the screen. */
   S: number;
   t: number;
+  /** Time since this scene appeared, on the same slowed clock as t. */
+  age: number;
   px: number;
   py: number;
   scroll: number;
@@ -84,112 +86,169 @@ function diamond(
   }
 }
 
+// ---------------------------------------------------------------- Lifetimes
+// Every element fades in, holds, fades out, then comes back somewhere new.
+// Lives are in scene time (the slowed clock), so 12000 here is about 40 s real.
+
+type Life = { life: number; off: number; cycle: number };
+
+function lifePhase(it: Life, age: number) {
+  const x = age + it.off;
+  return { cycle: Math.floor(x / it.life), u: (x / it.life) % 1 };
+}
+
+const smooth = (x: number) => x * x * (3 - 2 * x);
+
+/** 0..1 opacity over a lifetime: quick fade in, long hold, gentle fade out. */
+function envelope(u: number) {
+  if (u < 0.18) return smooth(u / 0.18);
+  if (u > 0.68) return smooth((1 - u) / 0.32);
+  return 1;
+}
+
+/** A fresh, repeatable random source for element `i` in its `cycle`-th life. */
+function cycleRng(seed: number, i: number, cycle: number) {
+  return makeRng(seed ^ Math.imul(i + 1, 2654435761) ^ Math.imul(cycle + 7, 40503));
+}
+
 type Scene = {
   make: (rng: Rng, w: number, h: number) => unknown;
   draw: (g: CanvasRenderingContext2D, e: Env, state: never) => void;
 };
 
 const SCENE: Record<SceneName, Scene> = {
-  // Large diamonds scattered at random, each floating on its own slow path.
+  // Large diamonds, well apart, each floating, fading out and reappearing elsewhere.
   drifters: {
-    // Placed so no two diamonds can touch, even at the far ends of their drift.
-    make: (rng, w, h) => {
-      const S = Math.max(w, h, 1);
-      const DRIFT = 0.04; // how far each one wanders, as a share of the screen
-      const items: { x: number; y: number; r: number; ph: number; sp: number; tone: number; shade: number; tilt: number; stretch: number }[] = [];
-      for (let n = 0; n < 3; n++) {
-        for (let tries = 0; tries < 300; tries++) {
-          const shrink = 1 - Math.min(0.5, tries / 400); // ease off on size if space is tight
-          const r = (0.09 + Math.pow(rng(), 1.4) * 0.22) * shrink;
-          const x = rng() * 1.1 - 0.05;
-          const y = rng() * 1.1 - 0.05;
-          const clear = items.every((o) => {
-            const d = Math.hypot((x - o.x) * w, (y - o.y) * h);
-            // Diamonds reach r*1.25 at their tips; leave room for both to drift toward each other.
-            return d > (r + o.r) * S * 1.25 + DRIFT * 2 * S * 2;
-          });
-          if (!clear) continue;
-          items.push({
-            x,
-            y,
-            r,
-            ph: rng() * 100,
-            sp: 0.00005 + rng() * 0.00009,
-            tone: Math.floor(rng() * 4),
-            shade: 0.55 + rng() * 0.6,
-            tilt: (rng() - 0.5) * 0.4,
-            stretch: 1 + rng() * 0.25,
-          });
-          break;
-        }
-      }
-      return items.sort((a, b) => b.r - a.r);
+    make: (rng) => {
+      const seed = Math.floor(rng() * 1e9);
+      const items = Array.from({ length: 3 }, (_, i) => ({
+        life: 12000 + rng() * 6000,
+        // Spread the lives out so they never all fade at once.
+        off: (i / 3) * 14000 + rng() * 3000,
+        cycle: -1,
+        x: 0,
+        y: 0,
+        r: 0,
+        ph: rng() * 100,
+        sp: 0.00005 + rng() * 0.00009,
+        tone: 0,
+        shade: 1,
+        tilt: 0,
+        stretch: 1,
+      }));
+      return { seed, items };
     },
-    draw(g, e, items: { x: number; y: number; r: number; ph: number; sp: number; tone: number; shade: number; tilt: number; stretch: number }[]) {
-      for (const d of items) {
-        const cx = d.x * e.w + Math.sin(e.t * d.sp + d.ph) * e.S * 0.04 + e.px * 12;
-        const cy = d.y * e.h + Math.cos(e.t * d.sp * 0.8 + d.ph * 1.3) * e.S * 0.04 + e.py * 10 - e.scroll * 0.03;
+    draw(
+      g,
+      e,
+      s: {
+        seed: number;
+        items: (Life & { x: number; y: number; r: number; ph: number; sp: number; tone: number; shade: number; tilt: number; stretch: number })[];
+      }
+    ) {
+      const DRIFT = 0.04;
+      s.items.forEach((d, i) => {
+        const { cycle, u } = lifePhase(d, e.age);
+        if (cycle !== d.cycle) {
+          // A new life: find a spot clear of the others, even at the ends of their drift.
+          d.cycle = cycle;
+          const rng = cycleRng(s.seed, i, cycle);
+          for (let tries = 0; tries < 200; tries++) {
+            const shrink = 1 - Math.min(0.5, tries / 260);
+            const r = (0.09 + Math.pow(rng(), 1.4) * 0.22) * shrink;
+            const x = rng() * 1.1 - 0.05;
+            const y = rng() * 1.1 - 0.05;
+            const clear = s.items.every(
+              (o, j) => j === i || o.cycle < 0 || Math.hypot((x - o.x) * e.w, (y - o.y) * e.h) > (r + o.r) * e.S * 1.25 + DRIFT * 4 * e.S
+            );
+            if (clear || tries === 199) {
+              Object.assign(d, { x, y, r, tone: Math.floor(rng() * 4), shade: 0.55 + rng() * 0.6, tilt: (rng() - 0.5) * 0.4, stretch: 1 + rng() * 0.25 });
+              break;
+            }
+          }
+        }
+        const cx = d.x * e.w + Math.sin(e.t * d.sp + d.ph) * e.S * DRIFT + e.px * 12;
+        const cy = d.y * e.h + Math.cos(e.t * d.sp * 0.8 + d.ph * 1.3) * e.S * DRIFT + e.py * 10 - e.scroll * 0.03;
         const rot = d.tilt + Math.sin(e.t * d.sp * 0.6 + d.ph) * 0.12;
         const breathe = 1 + 0.05 * Math.sin(e.t / 3000 + d.ph);
-        diamond(g, e, cx, cy, d.r * e.S * breathe, rot, d.tone, d.shade, { stretch: d.stretch });
-      }
+        diamond(g, e, cx, cy, d.r * e.S * breathe, rot, d.tone, d.shade * envelope(u), { stretch: d.stretch });
+      });
     },
   },
 
-  // Diamonds bloom out of a few wandering seeds at uneven moments and sizes.
+  // Diamonds bloom out of two wandering seeds, then fade quickly.
   bloom: {
     make: (rng) => ({
       seed: Math.floor(rng() * 1e9),
-      seeds: Array.from({ length: 2 }, () => ({
-        x: 0.1 + rng() * 0.8,
-        y: 0.05 + rng() * 0.8,
-        period: 7000 + rng() * 5000,
-        off: rng() * 5000,
+      seeds: Array.from({ length: 2 }, (_, k) => ({
+        x: 0.15 + rng() * 0.7,
+        y: 0.1 + rng() * 0.7,
+        period: 4200 + rng() * 1800,
+        // The first bloom of each seed is already under way when the scene appears.
+        off: -1200 - k * 2600,
         ph: rng() * 100,
       })),
     }),
     draw(g, e, s: { seed: number; seeds: { x: number; y: number; period: number; off: number; ph: number }[] }) {
-      const LIFE = 11000;
+      const LIFE = 7000; // about 23 s real: the shortest-lived element of any scene
       s.seeds.forEach((src, k) => {
-        const first = Math.floor((e.t - LIFE - src.off) / src.period);
-        const lastIdx = Math.floor((e.t - src.off) / src.period);
+        const first = Math.floor((e.age - LIFE - src.off) / src.period);
+        const lastIdx = Math.floor((e.age - src.off) / src.period);
         for (let i = Math.max(0, first); i <= lastIdx; i++) {
           const born = src.off + i * src.period;
-          const age = (e.t - born) / LIFE;
+          const age = (e.age - born) / LIFE;
           if (age < 0 || age > 1) continue;
-          const size = 0.15 + hash(k, i, s.seed) * 0.35;
+          const size = 0.15 + hash(k, i, s.seed) * 0.33;
           const tone = Math.floor(hash(i, k, s.seed) * 4);
-          const tilt = (hash(k + 9, i, s.seed) - 0.5) * 0.6;
-          const cx = (src.x + Math.sin(born / 9000 + src.ph) * 0.08) * e.w + e.px * 24;
-          const cy = (src.y + Math.cos(born / 11000 + src.ph) * 0.08) * e.h + e.py * 18 - e.scroll * 0.05;
-          const r = e.S * size * (0.06 + 0.94 * (1 - Math.pow(1 - age, 2.5)));
-          diamond(g, e, cx, cy, r, tilt * 0.6 + age * 0.1, tone, Math.pow(Math.sin(age * Math.PI), 1.2) * 1.1);
+          const tilt = (hash(k + 9, i, s.seed) - 0.5) * 0.36;
+          const cx = (src.x + (hash(k, i + 50, s.seed) - 0.5) * 0.3) * e.w + e.px * 24;
+          const cy = (src.y + (hash(k + 50, i, s.seed) - 0.5) * 0.3) * e.h + e.py * 18 - e.scroll * 0.05;
+          const r = e.S * size * (0.08 + 0.92 * (1 - Math.pow(1 - age, 3)));
+          // Quick to appear, then fades steadily away.
+          const alpha = Math.min(1, age / 0.1) * Math.pow(1 - age, 1.8);
+          diamond(g, e, cx, cy, r, tilt + age * 0.1, tone, alpha * 1.15);
         }
       });
     },
   },
 
-  // Diamonds of every size rising slowly, like bubbles, at their own pace.
+  // Diamonds of every size rising slowly, fading out partway and starting again elsewhere.
   cascade: {
-    make: (rng) =>
-      Array.from({ length: 5 }, () => ({
-        x: rng(),
-        y: rng() * 1.8 - 0.4,
-        r: 0.05 + Math.pow(rng(), 1.8) * 0.2,
-        v: 0.000006 + rng() * 0.000014,
+    make: (rng) => {
+      const seed = Math.floor(rng() * 1e9);
+      const items = Array.from({ length: 5 }, (_, i) => ({
+        life: 11000 + rng() * 6000,
+        off: (i / 5) * 15000 + rng() * 2000,
+        cycle: -1,
+        x: 0,
+        y0: 0,
+        r: 0,
+        v: 0,
         ph: rng() * 100,
-        tone: Math.floor(rng() * 4),
-        shade: 0.5 + rng() * 0.6,
-        spin: (rng() - 0.5) * 0.00005,
-      })).sort((a, b) => b.r - a.r),
-    draw(g, e, items: { x: number; y: number; r: number; v: number; ph: number; tone: number; shade: number; spin: number }[]) {
-      for (const d of items) {
-        const span = 1 + d.r * 4;
-        const y = ((((d.y - e.t * d.v) % span) + span) % span) - d.r * 2;
-        const cx = (d.x + Math.sin(e.t / 5000 + d.ph) * 0.04) * e.w + e.px * 30 * d.r * 4;
-        const cy = y * e.h - e.scroll * 0.15 * d.r * 4;
-        diamond(g, e, cx, cy, d.r * e.S, Math.sin(e.t * d.spin * 10 + d.ph) * 0.2, d.tone, d.shade, { stretch: 1.12 });
-      }
+        tone: 0,
+        shade: 1,
+      }));
+      return { seed, items };
+    },
+    draw(g, e, s: { seed: number; items: (Life & { x: number; y0: number; r: number; v: number; ph: number; tone: number; shade: number })[] }) {
+      s.items.forEach((d, i) => {
+        const { cycle, u } = lifePhase(d, e.age);
+        if (cycle !== d.cycle) {
+          d.cycle = cycle;
+          const rng = cycleRng(s.seed, i, cycle);
+          Object.assign(d, {
+            x: rng(),
+            y0: 0.35 + rng() * 0.75,
+            r: 0.05 + Math.pow(rng(), 1.8) * 0.18,
+            v: 0.25 + rng() * 0.35, // share of the screen climbed over one life
+            tone: Math.floor(rng() * 4),
+            shade: 0.5 + rng() * 0.6,
+          });
+        }
+        const cx = (d.x + Math.sin(e.t / 5000 + d.ph) * 0.04) * e.w + e.px * 10;
+        const cy = (d.y0 - u * d.v) * e.h - e.scroll * 0.05;
+        diamond(g, e, cx, cy, d.r * e.S, Math.sin(e.t / 9000 + d.ph) * 0.2, d.tone, d.shade * envelope(u), { stretch: 1.12 });
+      });
     },
   },
 
@@ -211,77 +270,135 @@ const SCENE: Record<SceneName, Scene> = {
     },
   },
 
-  // Giant petals around a slowly moving heart, each breathing on its own beat.
+  // Giant petals around a slowly moving heart; each one fades and regrows at a new angle.
   petals: {
     make: (rng) => ({
+      seed: Math.floor(rng() * 1e9),
       cx: 0.3 + rng() * 0.4,
       cy: 0.25 + rng() * 0.35,
-      items: Array.from({ length: 4 }, () => ({
-        ang: rng() * Math.PI * 2,
-        dist: 0.05 + rng() * 0.22,
-        r: 0.12 + rng() * 0.22,
+      items: Array.from({ length: 4 }, (_, i) => ({
+        life: 12000 + rng() * 6000,
+        off: (i / 4) * 15000 + rng() * 2000,
+        cycle: -1,
+        ang: 0,
+        dist: 0,
+        r: 0,
         ph: rng() * 100,
-        tone: Math.floor(rng() * 4),
-        shade: 0.5 + rng() * 0.6,
-        stretch: 1 + rng() * 0.35,
-      })).sort((a, b) => b.r - a.r),
+        tone: 0,
+        shade: 1,
+        stretch: 1,
+      })),
     }),
-    draw(g, e, s: { cx: number; cy: number; items: { ang: number; dist: number; r: number; ph: number; tone: number; shade: number; stretch: number }[] }) {
+    draw(
+      g,
+      e,
+      s: {
+        seed: number;
+        cx: number;
+        cy: number;
+        items: (Life & { ang: number; dist: number; r: number; ph: number; tone: number; shade: number; stretch: number })[];
+      }
+    ) {
       const turn = e.t / 90000;
       const hx = (s.cx + Math.sin(e.t / 23000) * 0.06) * e.w + e.px * 26;
       const hy = (s.cy + Math.cos(e.t / 29000) * 0.05) * e.h + e.py * 20 - e.scroll * 0.06;
-      for (const p of s.items) {
+      s.items.forEach((p, i) => {
+        const { cycle, u } = lifePhase(p, e.age);
+        if (cycle !== p.cycle) {
+          p.cycle = cycle;
+          const rng = cycleRng(s.seed, i, cycle);
+          Object.assign(p, {
+            ang: rng() * Math.PI * 2,
+            dist: 0.05 + rng() * 0.2,
+            r: 0.12 + rng() * 0.2,
+            tone: Math.floor(rng() * 4),
+            shade: 0.5 + rng() * 0.6,
+            stretch: 1 + rng() * 0.35,
+          });
+        }
         const a = p.ang + turn;
         const breathe = 0.85 + 0.15 * Math.sin(e.t / 2700 + p.ph);
         const d = p.dist * e.S * (0.8 + 0.2 * Math.sin(e.t / 4100 + p.ph));
-        const tilt = Math.sin(a) * 0.28; // lean, but stay a diamond
-        diamond(g, e, hx + Math.cos(a) * d, hy + Math.sin(a) * d, p.r * e.S * breathe, tilt, p.tone, p.shade, { stretch: p.stretch });
-      }
+        diamond(g, e, hx + Math.cos(a) * d, hy + Math.sin(a) * d, p.r * e.S * breathe, Math.sin(a) * 0.28, p.tone, p.shade * envelope(u), {
+          stretch: p.stretch,
+        });
+      });
     },
   },
 
-  // A few enormous diamonds half off the screen, with smaller ones circling them.
+  // Two enormous diamonds half off the screen, with smaller ones circling them.
+  // The giants live longest of anything; the moons fade and return on shorter lives.
   giants: {
     make: (rng) => {
-      const giants = Array.from({ length: 2 }, () => ({
-        x: rng() < 0.5 ? -0.1 + rng() * 0.35 : 0.75 + rng() * 0.35,
-        y: rng() * 1.1 - 0.05,
-        r: 0.22 + rng() * 0.25,
+      const seed = Math.floor(rng() * 1e9);
+      const giants = Array.from({ length: 2 }, (_, i) => ({
+        life: 20000 + rng() * 6000,
+        off: i * 12000 + rng() * 3000,
+        cycle: -1,
+        side: i % 2,
+        x: 0,
+        y: 0,
+        r: 0,
         ph: rng() * 100,
-        tone: Math.floor(rng() * 4),
-        shade: 0.6 + rng() * 0.5,
+        tone: 0,
+        shade: 1,
       }));
-      const moons = Array.from({ length: 3 }, () => ({
-        host: Math.floor(rng() * giants.length),
-        orbit: 0.6 + rng() * 0.9,
-        r: 0.025 + rng() * 0.07,
+      const moons = Array.from({ length: 3 }, (_, i) => ({
+        life: 9000 + rng() * 4000,
+        off: (i / 3) * 10000 + rng() * 2000,
+        cycle: -1,
+        host: i % 2,
+        orbit: 0,
+        r: 0,
         sp: (rng() < 0.5 ? -1 : 1) * (0.000025 + rng() * 0.00004),
         ph: rng() * Math.PI * 2,
-        tone: Math.floor(rng() * 4),
-        shade: 0.6 + rng() * 0.6,
+        tone: 0,
+        shade: 1,
       }));
-      return { giants, moons };
+      return { seed, giants, moons };
     },
     draw(
       g,
       e,
       s: {
-        giants: { x: number; y: number; r: number; ph: number; tone: number; shade: number }[];
-        moons: { host: number; orbit: number; r: number; sp: number; ph: number; tone: number; shade: number }[];
+        seed: number;
+        giants: (Life & { side: number; x: number; y: number; r: number; ph: number; tone: number; shade: number })[];
+        moons: (Life & { host: number; orbit: number; r: number; sp: number; ph: number; tone: number; shade: number })[];
       }
     ) {
-      const at = s.giants.map((d) => ({
-        x: d.x * e.w + Math.sin(e.t / 17000 + d.ph) * e.S * 0.03 + e.px * 50,
-        y: d.y * e.h + Math.cos(e.t / 19000 + d.ph) * e.S * 0.03 + e.py * 40 - e.scroll * 0.08,
-        r: d.r * e.S * (1 + 0.04 * Math.sin(e.t / 3500 + d.ph)),
-      }));
-      s.giants.forEach((d, i) => diamond(g, e, at[i].x, at[i].y, at[i].r, Math.sin(e.t / 40000 + d.ph) * 0.15, d.tone, d.shade));
-      for (const m of s.moons) {
+      const at = s.giants.map((d, i) => {
+        const { cycle, u } = lifePhase(d, e.age);
+        if (cycle !== d.cycle) {
+          d.cycle = cycle;
+          const rng = cycleRng(s.seed, i, cycle);
+          Object.assign(d, {
+            x: d.side ? 0.75 + rng() * 0.35 : -0.1 + rng() * 0.35,
+            y: rng() * 1.1 - 0.05,
+            r: 0.22 + rng() * 0.22,
+            tone: Math.floor(rng() * 4),
+            shade: 0.6 + rng() * 0.5,
+          });
+        }
+        return {
+          x: d.x * e.w + Math.sin(e.t / 17000 + d.ph) * e.S * 0.03 + e.px * 14,
+          y: d.y * e.h + Math.cos(e.t / 19000 + d.ph) * e.S * 0.03 + e.py * 12 - e.scroll * 0.05,
+          r: d.r * e.S * (1 + 0.04 * Math.sin(e.t / 3500 + d.ph)),
+          fade: envelope(u),
+        };
+      });
+      s.giants.forEach((d, i) => diamond(g, e, at[i].x, at[i].y, at[i].r, Math.sin(e.t / 40000 + d.ph) * 0.15, d.tone, d.shade * at[i].fade));
+      s.moons.forEach((m, i) => {
+        const { cycle, u } = lifePhase(m, e.age);
+        if (cycle !== m.cycle) {
+          m.cycle = cycle;
+          const rng = cycleRng(s.seed, i + 10, cycle);
+          Object.assign(m, { orbit: 0.6 + rng() * 0.8, r: 0.025 + rng() * 0.06, tone: Math.floor(rng() * 4), shade: 0.6 + rng() * 0.6 });
+        }
         const host = at[m.host];
         const a = m.ph + e.t * m.sp;
         const R = host.r * m.orbit;
-        diamond(g, e, host.x + Math.cos(a) * R, host.y + Math.sin(a) * R * 0.8, m.r * e.S, Math.sin(a) * 0.25, m.tone, m.shade);
-      }
+        diamond(g, e, host.x + Math.cos(a) * R, host.y + Math.sin(a) * R * 0.8, m.r * e.S, Math.sin(a) * 0.25, m.tone, m.shade * envelope(u));
+      });
     },
   },
 };
@@ -303,10 +420,11 @@ export function startBackdrop(canvas: HTMLCanvasElement, opts: BackdropOptions =
   const dark = Boolean(opts.dark);
   const intensity = opts.intensity ?? 1;
 
-  type Live = { name: SceneName; state: unknown; seed: number };
-  const build = (name: SceneName, seed = Math.floor(Math.random() * 1e9)): Live => ({
+  type Live = { name: SceneName; state: unknown; seed: number; start: number };
+  const build = (name: SceneName, seed = Math.floor(Math.random() * 1e9), start = performance.now()): Live => ({
     name,
     seed,
+    start,
     state: SCENE[name].make(makeRng(seed), w, h),
   });
 
@@ -339,7 +457,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, opts: BackdropOptions =
       g.translate(w / 2, h / 2);
       g.scale(zoom, zoom);
       g.translate(-w / 2, -h / 2);
-      SCENE[live.name].draw(g, { w, h, S: Math.max(w, h), t: t * SPEED, px, py, scroll, fade: fade * intensity, dark }, live.state as never);
+      SCENE[live.name].draw(g, { w, h, S: Math.max(w, h), t: t * SPEED, age: (t - live.start) * SPEED, px, py, scroll, fade: fade * intensity, dark }, live.state as never);
       g.restore();
     };
     if (prev && mix < 1) run(prev, 1 - ease, 1 + ease * 0.08);
@@ -355,7 +473,7 @@ export function startBackdrop(canvas: HTMLCanvasElement, opts: BackdropOptions =
     canvas.width = Math.max(1, w * ratio);
     canvas.height = Math.max(1, h * ratio);
     if (ready) {
-      cur = build(cur.name, cur.seed);
+      cur = build(cur.name, cur.seed, cur.start);
       if (still) draw(20000);
     }
   };
