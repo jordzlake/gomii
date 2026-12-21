@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
-import { reducedMotion, wisp } from "@/lib/fx";
+import { burst, reducedMotion, wisp } from "@/lib/fx";
 
 /** A thin progress line with a diamond at the tip. Fills with a trail of wisps. */
 export default function Meter({
@@ -41,10 +41,16 @@ export default function Meter({
         el.style.width = `${o.v}%`;
         shown.current = o.v;
         // Wisps only on bars big enough to see them, and only while moving.
-        if (!slim && ++frame % 3 === 0 && Math.abs(pct - o.v) > 0.5) {
+        if (++frame % (slim ? 4 : 2) === 0 && Math.abs(pct - o.v) > 0.5) {
           const r = el.getBoundingClientRect();
-          if (r.width > 4 && r.top > 0 && r.top < innerHeight) wisp(r.right, r.top + r.height / 2, { size: 11, life: 36, hot: dark || undefined });
+          if (r.width > 4 && r.top > 0 && r.top < innerHeight) wisp(r.right, r.top + r.height / 2, { size: slim ? 9 : 13, life: 40, hot: dark || undefined });
         }
+      },
+      onComplete: () => {
+        // Filling up completely is worth a pop.
+        if (pct < 100) return;
+        const r = el.getBoundingClientRect();
+        if (r.width > 4 && r.top > 0 && r.top < innerHeight) burst(r.right, r.top + r.height / 2, { count: 16, size: 15, speed: 2.8, hot: dark || undefined });
       },
     });
     return () => {

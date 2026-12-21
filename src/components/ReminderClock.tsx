@@ -35,8 +35,8 @@ export default function ReminderClock() {
       reg.showNotification(data.reminder.title, {
         body: data.reminder.body,
         tag: data.reminder.tag,
-        icon: "/icons/icon-192.png",
-        badge: "/icons/icon-192.png",
+        icon: "/icons/wisp-192.png",
+        badge: "/icons/wisp-badge.png",
         data: { url: data.reminder.url },
       });
     };

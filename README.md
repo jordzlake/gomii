@@ -147,13 +147,13 @@ Times are the player's local time.
 **Dark mode.** Follows the device setting automatically: colours, backdrops, particles, the logo and
 the browser theme colour all switch.
 
-## v2.12: on-device AI and Wisp, your coach
+## v2.12: on-device AI and Miimii, your coach
 
 Everything runs inside the app. Nothing a player types is sent to an AI service.
 
 **Two layers**
 - **Built-in classifier** (`src/lib/ai/lexical.ts`): word matching over the 465 labelled preset tasks, plus synonyms. It works instantly, offline, on any device, and on the server.
-- **On-device model** (`public/ai-worker.js`): all-MiniLM-L6-v2 (about 23 MB, quantised) running in a Web Worker through transformers.js. It understands meaning ("get stronger" → push-ups). It loads when the browser is idle, is cached by the service worker and IndexedDB, then works offline. Wisp uses the built-in layer until it's ready, on data saver, or if it's switched off.
+- **On-device model** (`public/ai-worker.js`): all-MiniLM-L6-v2 (about 23 MB, quantised) running in a Web Worker through transformers.js. It understands meaning ("get stronger" → push-ups). It loads when the browser is idle, is cached by the service worker and IndexedDB, then works offline. Miimii uses the built-in layer until it's ready, on data saver, or if it's switched off.
 
 **Setup**: `npm install` runs `npm run ai:setup`, which:
 - bundles the library into `public/ai/`,
@@ -163,16 +163,16 @@ Everything runs inside the app. Nothing a player types is sent to an AI service.
 If the download fails, run `npm run ai:setup` again. Until then the app fetches the model from Hugging Face on first use. `public/ai/` is generated, so it's git-ignored. Remember to run the setup step on your host's build too (it happens automatically on `npm install`/`npm ci`).
 
 **Where it's used**
-- **Create a task**: stats, difficulty, repeat, icon and category fill in as you type (✦). "Let Wisp decide" re-applies them.
-- **Edit a task**: Wisp suggests a new allocation when the title changes.
+- **Create a task**: stats, difficulty, repeat, icon and category fill in as you type (✦). "Let Miimii decide" re-applies them.
+- **Edit a task**: Miimii suggests a new allocation when the title changes.
 - **Goals**: stat tags and icon come from the goal's title. "✦ Suggest tasks" proposes steps.
 - **Quests search**: searches by meaning, not just matching words.
-- **Wisp** (the glowing spirit in the corner): next steps on skill ladders, routines at risk, streak savers, goal next steps, neglected stats, and today's culture picks. These come from Wikipedia's featured article and "on this day", plus trending books, with a safety filter. Tips are ranked by what you enjoy.
-- You → Settings has toggles for Wisp and for the model.
+- **Miimii** (the glowing spirit in the corner): next steps on skill ladders, routines at risk, streak savers, goal next steps, neglected stats, and today's culture picks. These come from Wikipedia's featured article and "on this day", plus trending books, with a safety filter. Tips are ranked by what you enjoy.
+- You → Settings has toggles for Miimii and for the model.
 
-## v2.13: Wisp, and fair stat picks
+## v2.13: Miimii, and fair stat picks
 
-- Wisp is the coach now: a glowing spirit drawn in SVG (`WispSprite.tsx`). It has five moods:
+- Miimii is the coach now: a glowing spirit drawn in SVG (`WispSprite.tsx`). It has five moods:
   - talking, while its speech bubble types out;
   - happy, when you finish a task;
   - thinking, while the AI works;
@@ -180,18 +180,33 @@ If the download fails, run `npm run ai:setup` again. Until then the app fetches 
   - idle, the rest of the time.
   Its eyes follow your pointer. It chirps when it speaks up.
 - Stats on tasks and goals:
-  - Wisp picks up to 2 stats. They're locked (✦) and can't be removed.
+  - Miimii picks up to 2 stats. They're locked (✦) and can't be removed.
   - You can add more, up to 4 in total. The picker says how many you have left.
   - The server rejects more than 4.
 - Allocation is fairer. Stats that appear on fewer preset tasks (Aura, Strength, Financial) are weighted up, so common ones like Skill don't crowd them out. Wording such as "posture", "outfit", "deadline" or "promotion" always gets a real say, even when the on-device model is running.
 
-## v2.14: Wisp decides stats, and cheers you on
+## v2.14: Miimii decides stats, and cheers you on
 
-- Stats are Wisp's call alone. It picks 1 to 3 stats from the task's name, for tasks and goals. The stat grid only displays them; rename the task to change them. If Wisp can't make sense of the name, saving waits for a clearer one. When editing an existing task in that case, it keeps its current stats.
-- Quips (`src/lib/quips.ts`): Wisp sometimes says something encouraging when you:
+- Stats are Miimii's call alone. It picks 1 to 3 stats from the task's name, for tasks and goals. The stat grid only displays them; rename the task to change them. If Miimii can't make sense of the name, saving waits for a clearer one. When editing an existing task in that case, it keeps its current stats.
+- Quips (`src/lib/quips.ts`): Miimii sometimes says something encouraging when you:
   - type a new task (often about its stat),
   - add a task,
   - finish one,
   - create a goal,
   - switch sections.
   Each kind fires only some of the time. Chatter waits 40 seconds between quips; cheers for something you did wait 10 seconds. It avoids repeating recent lines.
+
+## v2.15: Miimii listens, and lists made for you
+
+- **Name and icon**: the mascot is called Miimii, and is now the app, home-screen and notification icon (`public/icons/wisp-*.png`). The number above its head is gone.
+- **Voice** (`VoiceDesk.tsx`, `lib/voice.ts`, `lib/speech.ts`): tap Miimii and talk.
+  - "Stretch every morning" adds a daily task. With no rhythm, Miimii asks how often, then how hard.
+  - "I went for a run" ticks off the matching task. If several fit, it asks which.
+  - "What's left?", "make me a list", "undo" and "never mind" work too.
+  - If it didn't catch something, it asks again and offers options. Typing works everywhere.
+- **"Hey Miimii"**: off until switched on (You page, or offered after the first spoken task). Works while gomii is open and on screen.
+- **Speech and privacy**: speech-to-text is done by the browser, not by gomii. Chrome and Safari may use their own online services; Chrome's on-device recognition is used when it is installed. Needs HTTPS (localhost is fine).
+- **Personal lists** (`lib/ai/plan.ts`, `AboutYou.tsx`, `/api/plan`): aims, interests, time and pace become a list to review and add. The same answers, plus what gets finished and hidden, weight the daily draw and sort Quests (`lib/taste.ts`). It fills in hand-written blueprints on the server; no AI service is called.
+- **Losing points is opt-in**: each repeating custom task has a "Lose points if I skip it" switch, off by default. Existing tasks are off too. Counting starts from the next full period.
+- **Your tasks** use the same diamond cards as the daily draw, grouped by daily, weekly, monthly, yearly and one-off.
+- **Particles** (`lib/fx.ts`): bursts on every press, plus `shockwave`, `stream` and `shower` for bigger moments.

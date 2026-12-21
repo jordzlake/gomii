@@ -8,7 +8,7 @@ import { dayKey } from "./draw";
 import { LADDERS } from "@/data/ladders";
 import { discoveryTask, todaysDiscoveries } from "./discover";
 
-// Wisp's brain, the rules half. Looks at what the player has done and offers
+// Miimii's brain, the rules half. Looks at what the player has done and offers
 // what comes next: the next rung of something they've started, a quick task for
 // a stat that hasn't moved, the next step of a goal, routines at risk, new
 // unlocks, and today's culture picks. The on-device model then re-orders these
@@ -69,7 +69,7 @@ export async function coachFor(user: SessionUser): Promise<{ tips: CoachTip[]; i
     tips.push(tip);
   };
 
-  // Routines at risk: the one thing that actually costs something.
+  // Routines still open late in the day; those with the penalty on come first.
   const hour = new Date().getHours();
   for (const r of custom) {
     if (r.repeat !== "daily" || hidden.has(r.key)) continue;
@@ -78,9 +78,11 @@ export async function coachFor(user: SessionUser): Promise<{ tips: CoachTip[]; i
     offer({
       id: `risk:${r.key}:${today}`,
       kind: "risk",
-      text: `“${r.title}” is still open today. Skipping it costs ${missCost(r.stats).xp} XP.`,
+      text: r.penalty
+        ? `“${r.title}” is still open today. Skipping it costs ${missCost(r.stats).xp} XP.`
+        : `“${r.title}” is still open today. Fancy ticking it off?`,
       task: view(r),
-      score: 0.97,
+      score: r.penalty ? 0.97 : 0.72,
     });
   }
 

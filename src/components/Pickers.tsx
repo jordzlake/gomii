@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import gsap from "gsap";
+import { burstFrom, coloursOf } from "@/lib/fx";
 import Emoji from "./Emoji";
 import { DIFFICULTY, Difficulty, STATS, StatKey } from "@/lib/stats";
 import { REPEAT_LABEL, Repeat } from "@/lib/taskMeta";
@@ -27,7 +29,7 @@ export function IconPicker({ value, onChange }: { value: IconName; onChange: (i:
   );
 }
 
-/** The stats a task raises. Wisp picks them; this only shows them. */
+/** The stats a task raises. Miimii picks them; this only shows them. */
 export function StatPicker({
   value,
   points,
@@ -35,9 +37,27 @@ export function StatPicker({
 }: {
   value: StatKey[];
   points: number;
-  /** Wisp hasn't read the task yet. */
+  /** Miimii hasn't read the task yet. */
   waiting?: boolean;
 }) {
+  const grid = useRef<HTMLDivElement>(null);
+  const before = useRef<string[]>([]);
+  const chosen = value.join();
+  useEffect(() => {
+    const now = chosen ? chosen.split(",") : [];
+    now
+      .filter((k) => !before.current.includes(k))
+      .forEach((k, i) =>
+        setTimeout(() => {
+          const el = grid.current?.querySelector(`[data-stat="${k}"]`);
+          if (!el) return;
+          const r = el.getBoundingClientRect();
+          if (r.bottom > 0 && r.top < innerHeight) burstFrom(el, { count: 16, size: 17, speed: 2.8, spread: 40, colors: coloursOf(el) });
+        }, i * 110)
+      );
+    before.current = now;
+  }, [chosen]);
+
   function nope(el: HTMLElement) {
     sfx("error");
     gsap.fromTo(el, { x: -4 }, { x: 0, duration: 0.4, ease: "elastic.out(1.5, 0.3)", clearProps: "x" });
@@ -47,19 +67,20 @@ export function StatPicker({
 
   return (
     <>
-      <div className="toggle-grid toggle-grid--readonly">
+      <div className="toggle-grid toggle-grid--readonly" ref={grid}>
         {STATS.map((s) => {
           const on = value.includes(s.key);
           return (
             <button
               type="button"
               key={s.key}
+              data-stat={s.key}
               className={`toggle ${on ? "toggle--locked" : "toggle--off"}`}
               aria-pressed={on}
               aria-disabled="true"
               style={{ ["--pick" as string]: s.colour }}
               onClick={(e) => nope(e.currentTarget)}
-              title={on ? `Wisp picked ${s.name} for this task` : s.meaning}
+              title={on ? `Miimii picked ${s.name} for this task` : s.meaning}
               data-sfx="none"
             >
               {on && <span className="toggle-lock" aria-hidden="true">✦</span>}
@@ -71,10 +92,10 @@ export function StatPicker({
       </div>
       <span className="stat-left" aria-live="polite">
         {waiting
-          ? "Type the task and Wisp picks up to 3 stats for it."
+          ? "Type the task and Miimii picks up to 3 stats for it."
           : value.length
-            ? `✦ Wisp picked ${value.length === 1 ? "this stat" : `these ${value.length} stats`} from the task's name. Rename it to change ${value.length === 1 ? "it" : "them"}.`
-            : "Wisp needs a few more words to pick stats. Try describing what you'll do."}
+            ? `✦ Miimii picked ${value.length === 1 ? "this stat" : `these ${value.length} stats`} from the task's name. Rename it to change ${value.length === 1 ? "it" : "them"}.`
+            : "Miimii needs a few more words to pick stats. Try describing what you'll do."}
       </span>
     </>
   );
@@ -110,6 +131,38 @@ export function RepeatPicker({ value, onChange }: { value: Repeat; onChange: (r:
           {REPEAT_LABEL[r]}
         </button>
       ))}
+    </div>
+  );
+}
+
+const SPAN: Record<string, string> = { daily: "day", weekly: "week", monthly: "month", yearly: "year" };
+
+/** Opt-in, per task: skipping it costs points. Only makes sense for repeating tasks. */
+export function PenaltySwitch({ repeat, value, onChange }: { repeat: Repeat; value: boolean; onChange: (v: boolean) => void }) {
+  if (repeat === "once") return null;
+  return (
+    <div className="field">
+      <div className="spread" style={{ flexWrap: "nowrap", gap: 14 }}>
+        <div>
+          <span className="label">Lose points if I skip it</span>
+          <div className="faint" style={{ fontSize: 13, marginTop: 4 }}>
+            {value
+              ? `Each ${SPAN[repeat]} you skip costs half its XP and stat points, starting ${repeat === "daily" ? "tomorrow" : `next ${SPAN[repeat]}`}. Your level stays safe.`
+              : "Off. Skipping this task costs nothing."}
+          </div>
+        </div>
+        <button
+          type="button"
+          className={`switch ${value ? "switch--on" : ""}`}
+          role="switch"
+          aria-checked={value}
+          aria-label="Lose points if I skip it"
+          onClick={() => onChange(!value)}
+          data-sfx="select"
+        >
+          <span />
+        </button>
+      </div>
     </div>
   );
 }

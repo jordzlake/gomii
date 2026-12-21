@@ -292,7 +292,8 @@
   display: grid;
   justify-items: center;
   align-content: center;
-  gap: 6px;
+  grid-auto-rows: max-content;
+  gap: 5px;
 }
 .card-title {
   font-weight: 800;
@@ -303,8 +304,10 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.card-gains { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-.card-gains .gain { font-size: 12px; }
+.card-gains { display: flex; gap: 6px; justify-content: center; white-space: nowrap; }
+.card-gains .gain { font-size: 11.5px; gap: 3px; }
+.card-gains:has(.gain:nth-child(3)) .gain { font-size: 10.5px; }
+.card-gains:has(.gain:nth-child(3)) .gain::before { display: none; }
 .card-diff {
   font-family: var(--display);
   font-size: 10.5px;
@@ -363,6 +366,17 @@
   }
   .card { position: absolute; top: 0; left: calc(var(--i) * var(--s) / 2); }
   .card:nth-child(even) { top: calc(var(--s) / 2); }
+}
+
+/* Your own tasks: the same cards, one lattice per rhythm. */
+.routine-group { margin-top: 18px; }
+.routine-group:first-child { margin-top: 0; }
+.routine-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
+.routine-head h3 { font-family: var(--display); font-weight: 500; font-size: 18px; }
+@media (min-width: 760px) {
+  .deck--group { width: calc(var(--s) * var(--w)); height: calc(var(--s) * var(--h)); }
+  .deck--group .card,
+  .deck--group .card:nth-child(even) { left: calc(var(--col) * var(--s) / 2); top: calc(var(--row) * var(--s)); }
 }
 
 .deck-dots { display: flex; justify-content: center; gap: 8px; margin-top: 4px; }
@@ -782,9 +796,10 @@
   -webkit-tap-highlight-color: transparent;
 }
 .gem:focus-visible { outline: 2px solid var(--special); outline-offset: -4px; }
-.gem-badge { position: absolute; top: 8px; right: 6px; }
+/* A small green light while "Hey Miimii" is on. */
+.gem-ear { position: absolute; right: 12px; bottom: 12px; width: 8px; height: 8px; transform: rotate(45deg); background: var(--good); animation: wisp-dot 2.4s ease-in-out infinite; }
 
-/* ------------------------------------------------------------------- Wisp */
+/* ------------------------------------------------------------------- Miimii */
 :root {
   --wisp-body: #b5d4f4;
   --wisp-hi: #eef6fd;
@@ -838,6 +853,14 @@
 .wisp--think .wisp-dots circle:nth-child(2) { animation-delay: 0.2s; }
 .wisp--think .wisp-dots circle:nth-child(3) { animation-delay: 0.4s; }
 
+/* listening: leans in, sound waves on both sides */
+.wisp-waves { opacity: 0; }
+.wisp--listen .wisp-body { animation: wisp-lean 1.2s ease-in-out infinite; }
+.wisp--listen .wisp-aura { animation: wisp-pulse 0.9s ease-in-out infinite; }
+.wisp--listen .wisp-waves { opacity: 1; }
+.wisp--listen .wisp-waves path { animation: wisp-dot 0.9s ease-in-out infinite; }
+.wisp--listen .wisp-waves path:nth-child(even) { animation-delay: 0.2s; }
+
 /* asleep: slow breathing, closed eyes, drifting z's */
 .wisp--sleep .wisp-open, .wisp--sleep .wisp-mouth { opacity: 0; }
 .wisp--sleep .wisp-shut, .wisp--sleep .wisp-o { opacity: 1; }
@@ -855,6 +878,7 @@
 @keyframes wisp-blink { 0%, 91%, 97%, 100% { transform: scaleY(1); } 94% { transform: scaleY(0.1); } }
 @keyframes wisp-talk { from { transform: scale(1, 0.35); } to { transform: scale(1.1, 1.25); } }
 @keyframes wisp-chatter { 0%, 100% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-2px) scale(1.02, 0.98); } }
+@keyframes wisp-lean { 0%, 100% { transform: scale(1.03) rotate(-3deg); } 50% { transform: scale(1.07) rotate(3deg); } }
 @keyframes wisp-hop { 0%, 100% { transform: translateY(0) scale(1.06, 0.94); } 40% { transform: translateY(-14px) scale(0.95, 1.06); } }
 @keyframes wisp-tilt { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg) translateY(-3px); } }
 @keyframes wisp-dot { 0%, 100% { transform: translateY(0); opacity: 0.35; } 50% { transform: translateY(-4px); opacity: 1; } }
@@ -967,7 +991,7 @@
   .gem-panel { bottom: 100px; right: 24px; }
 }
 
-/* Stat picker: Wisp's locked picks and the "picks left" counter */
+/* Stat picker: Miimii's locked picks and the "picks left" counter */
 .toggle { position: relative; }
 .toggle--locked { cursor: default; }
 .toggle--locked::after {
@@ -982,3 +1006,101 @@
 .toggle-grid--readonly .toggle { cursor: default; }
 .toggle-grid--readonly .toggle--off:hover { box-shadow: none; }
 .stat-left { display: block; margin: 8px 0 4px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+
+/* -------------------------------------------------------- Talking to Miimii */
+.voice { padding-bottom: 12px; }
+.voice-row { display: flex; align-items: flex-start; gap: 12px; }
+.voice-text { min-width: 0; padding-top: 2px; }
+.voice-text p { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.4; }
+.voice-heard { display: block; margin-top: 4px; font-size: 13.5px; color: var(--special); overflow-wrap: anywhere; }
+.voice-mic {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--special);
+}
+.voice-mic::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--special);
+  opacity: 0;
+}
+.voice-mic--on { background: var(--hard); }
+.voice-mic--on::after { border-color: var(--hard); animation: mic-ring 1.2s ease-out infinite; }
+@keyframes mic-ring { from { opacity: 0.8; transform: scale(1); } to { opacity: 0; transform: scale(1.7); } }
+.voice-opts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.voice-opt {
+  padding: 9px 13px;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid color-mix(in srgb, var(--special) 45%, var(--line));
+  transition: border-color 0.2s, background 0.2s;
+}
+.voice-opt:hover { border-color: var(--special); background: color-mix(in srgb, var(--special) 8%, var(--paper)); }
+.voice-opt--quiet { border-color: var(--line); color: var(--ink-2); }
+.voice-type { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 12px; }
+.voice-type .input { min-width: 0; }
+
+/* ------------------------------------------------------- Getting to know you */
+.about-card {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 12px 18px 12px 12px;
+  text-align: left;
+  background: color-mix(in srgb, var(--special) 7%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--special) 40%, var(--line));
+}
+.about-card b { display: block; font-size: 16px; }
+.about-card .muted { font-size: 14px; }
+.about-top { display: flex; align-items: center; gap: 12px; margin: 0 44px 16px 0; }
+.about-top h2 { line-height: 1.2; }
+.about-say { position: relative; }
+.about-say .textarea { padding-right: 68px; min-height: 96px; }
+.about-say .voice-mic { position: absolute; right: 10px; bottom: 12px; }
+.about-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin-bottom: 18px; }
+.about-like { display: grid; justify-items: center; gap: 6px; padding: 12px 6px; }
+.about-three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.plan-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 9px 12px;
+  text-align: left;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  transition: opacity 0.2s, border-color 0.2s;
+}
+.plan-row:hover { border-color: var(--line-2); }
+.plan-row b { display: block; font-size: 14.5px; line-height: 1.3; }
+.plan-row--off { opacity: 0.5; }
+.plan-tick { width: 24px; height: 24px; display: grid; place-items: center; color: #fff; background: var(--good); }
+.plan-row--off .plan-tick { background: transparent; border: 1.5px solid var(--line-2); }
+.about-foot {
+  position: sticky;
+  bottom: calc(-24px - var(--safe-b));
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 6px -20px calc(-24px - var(--safe-b));
+  padding: 12px 20px calc(16px + var(--safe-b));
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}

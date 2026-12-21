@@ -3,17 +3,25 @@
 import { useEffect, useState } from "react";
 import { aiEnabled, setAiEnabled, useAiStatus } from "@/lib/ai/client";
 import { mascotEnabled, setMascotEnabled } from "./Mascot";
+import { setWakeEnabled, speechSupported, wakeEnabled } from "@/lib/speech";
 import { sfx } from "@/lib/sound";
 
-/** Switches for Wisp and the on-device model, on the You page. */
+/** Switches for Miimii and the on-device model, on the You page. */
 export default function AiSettings() {
   const ai = useAiStatus();
   const [gem, setGem] = useState(true);
   const [model, setModel] = useState(true);
+  const [wake, setWake] = useState(false);
+  const [canHear, setCanHear] = useState(false);
 
   useEffect(() => {
     setGem(mascotEnabled());
     setModel(aiEnabled());
+    setCanHear(speechSupported());
+    const sync = () => setWake(wakeEnabled());
+    sync();
+    window.addEventListener("gomii:wake", sync);
+    return () => window.removeEventListener("gomii:wake", sync);
   }, []);
 
   const status =
@@ -24,21 +32,21 @@ export default function AiSettings() {
           ? "Starting up on this device…"
           : `Loading${ai.progress.pct ? ` · ${ai.progress.pct}%` : "…"} (about 37 MB, once; works offline after)`
         : ai.status === "off"
-          ? "Off. Wisp uses the built-in rules instead, which still work offline."
+          ? "Off. Miimii uses the built-in rules instead, which still work offline."
           : "Using the built-in rules. The model loads when the device is idle.";
 
   return (
     <>
       <div className="track-row panel panel--flat" style={{ marginTop: 10 }}>
         <div>
-          <b>Wisp, your coach</b>
-          <div className="muted" style={{ fontSize: 14 }}>Suggests what to do next and fills in stats for new tasks.</div>
+          <b>Miimii, your coach</b>
+          <div className="muted" style={{ fontSize: 14 }}>Adds and ticks off tasks when you talk, suggests what to do next, and picks stats.</div>
         </div>
         <button
           className={`switch ${gem ? "switch--on" : ""}`}
           role="switch"
           aria-checked={gem}
-          aria-label="Wisp, your coach"
+          aria-label="Miimii, your coach"
           data-sfx="none"
           onClick={() => {
             const next = !gem;
@@ -49,6 +57,37 @@ export default function AiSettings() {
         >
           <span />
         </button>
+      </div>
+      <div className="track-row panel panel--flat" style={{ marginTop: 10 }}>
+        <div>
+          <b>“Hey Miimii”</b>
+          <div className="muted" style={{ fontSize: 14 }}>
+            {!canHear
+              ? "This browser can't listen. You can still type to Miimii."
+              : "Say it, then a task, without tapping. Listens while gomii is open on screen. Your browser turns speech into text, and may use its own online service to do it."}
+          </div>
+        </div>
+        <button
+          className={`switch ${wake ? "switch--on" : ""}`}
+          role="switch"
+          aria-checked={wake}
+          aria-label="Hey Miimii"
+          disabled={!canHear || !gem}
+          data-sfx="none"
+          onClick={() => {
+            setWakeEnabled(!wake);
+            sfx(wake ? "close" : "select");
+          }}
+        >
+          <span />
+        </button>
+      </div>
+      <div className="track-row panel panel--flat" style={{ marginTop: 10 }}>
+        <div>
+          <b>What Miimii knows about you</b>
+          <div className="muted" style={{ fontSize: 14 }}>Your aims, interests and pace. They shape your lists and daily draw.</div>
+        </div>
+        <button className="btn btn--ghost btn--sm" onClick={() => window.dispatchEvent(new Event("gomii:about"))}>Update</button>
       </div>
       <div className="track-row panel panel--flat" style={{ marginTop: 10 }}>
         <div>

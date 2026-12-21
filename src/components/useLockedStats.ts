@@ -6,8 +6,8 @@ import { AI_STATS, MAX_STATS } from "@/lib/ai/allocate";
 import type { StatKey } from "@/lib/stats";
 
 /**
- * The stats Wisp chose for a task. Players can't change them. `fallback`
- * (an existing task's stats) is kept only if Wisp can't read the name at all.
+ * The stats Miimii chose for a task. Players can't change them. `fallback`
+ * (an existing task's stats) is kept only if Miimii can't read the name at all.
  */
 export function useLockedStats(alloc: Allocation | null, fallback: StatKey[] = []) {
   const locked = useMemo(

@@ -266,6 +266,14 @@ export function allocateLexical(text: string): Allocation | null {
 }
 
 /** Search any set of tasks by words and related ideas, best match first (0..1). */
+/** Share of the words in `text` that appear anywhere in the built-in tasks or word lists. */
+export function familiar(text: string): number {
+  index ??= build();
+  const ws = tokens(text);
+  if (!ws.length) return 0;
+  return ws.filter((w) => index!.idf.has(w) || LEXICON[w]).length / ws.length;
+}
+
 export function lexicalSearch(text: string, tasks: { key: string; title: string; category: string; tip?: string }[]) {
   const q = new Set(tokens(text));
   if (q.size === 0) return new Map<string, number>();

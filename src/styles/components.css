@@ -553,3 +553,5 @@
   animation: rise 0.35s var(--ease-out) both;
   max-width: calc(100% - 32px);
 }
+
+@media (max-width: 480px) { .seg button { padding-inline: 10px; white-space: nowrap; letter-spacing: 0.06em; } }

@@ -10,7 +10,7 @@ import { dayKey, weakestStats } from "./draw";
 
 // Reminders through the day, about the tasks that matter right now:
 //   09:00 today's hand, 13:00 cards left, 19:00 routines at risk or the deck bonus,
-//   21:00 last call for routines that will cost XP when the day resets.
+//   21:00 last call for routines the player chose to lose points on.
 // Times are the player's local time.
 
 export const SLOTS = [
@@ -74,19 +74,22 @@ export async function buildReminder(user: UserDoc, slot: SlotId, weekday = "Mon"
     : [];
   const open = dealt.filter((k) => !doneCards.includes(k));
 
-  // Routines that will cost XP if the period ends without them.
+  // Routines still open. Only the ones with the penalty switched on cost anything.
   const hidden = new Set(user.hiddenTasks ?? []);
   const routines = await db
     .collection<CustomTaskDoc>("tasks")
     .find({ userId, repeat: weekday === "Sun" ? { $in: ["daily", "weekly"] } : "daily" })
     .toArray();
   const atRisk: { title: string; xp: number }[] = [];
+  const waiting: string[] = [];
   for (const r of routines) {
     const key = `c_${r._id.toString()}`;
     if (hidden.has(key)) continue;
     const since = periodStart(r.repeat as "daily" | "weekly")!;
     const done = await db.collection("completions").findOne({ userId, taskKey: key, completedAt: { $gte: since } });
-    if (!done) atRisk.push({ title: r.title, xp: missCost({ ...emptyStats(), ...r.stats }).xp });
+    if (done) continue;
+    waiting.push(r.title);
+    if (r.penalty === true) atRisk.push({ title: r.title, xp: missCost({ ...emptyStats(), ...r.stats }).xp });
   }
   const riskXp = atRisk.reduce((n, r) => n + r.xp, 0);
   const riskNames = atRisk.slice(0, 2).map((r) => r.title).join(" and ") + (atRisk.length > 2 ? ` and ${atRisk.length - 2} more` : "");
@@ -117,6 +120,14 @@ export async function buildReminder(user: UserDoc, slot: SlotId, weekday = "Mon"
     case "evening": {
       if (atRisk.length) {
         return { title: `Don't lose ${riskXp} XP`, body: `${riskNames} ${atRisk.length === 1 ? "is" : "are"} still open today.`, url: "/today", tag: "gomii-evening" };
+      }
+      if (waiting.length) {
+        return {
+          title: waiting.length === 1 ? "One routine still open" : `${waiting.length} routines still open`,
+          body: `There's still time for ${waiting.slice(0, 2).join(" and ")}${waiting.length > 2 ? ` and ${waiting.length - 2} more` : ""}.`,
+          url: "/today",
+          tag: "gomii-evening",
+        };
       }
       if (open.length && user.draw && !user.draw.bonus) {
         return { title: `Clear the deck for +${DECK_BONUS.xp} XP`, body: `${open.length} to go. Try ${await titleOf(open[0])}.`, url: "/today", tag: "gomii-evening" };

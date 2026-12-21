@@ -8,11 +8,11 @@ import { STAT_KEYS, StatBlock, emptyStats, missCost } from "./stats";
 
 export { MISS_RATE, missCost } from "./stats";
 
-// Missed routines. A repeating task you made yourself is a promise: each full
-// day, week, month or year that passes without it costs half its reward in XP
-// and stat points. Level never drops; XP stops at the start of the level and
-// stats stop at zero. One-off tasks, hidden tasks and built-in quests are never
-// penalised.
+// Missed routines. Off by default: a task only costs anything when its owner
+// switched on "Lose points if I skip it" for that task (`penalty: true`). Then
+// each full day, week, month or year that passes without it costs half its
+// reward in XP and stat points. Level never drops; XP stops at the start of the
+// level and stats stop at zero. One-off, hidden and built-in tasks never cost.
 
 /** At most this many missed periods are charged per task in one go (e.g. after a holiday). */
 export const MAX_MISSES = 7;
@@ -39,6 +39,12 @@ export function nextPeriod(repeat: Repeat, d: Date) {
   return n;
 }
 
+/** Where counting starts when the option is switched on: the next full period. */
+export function penaltyStart(repeat: Repeat) {
+  const start = periodStart(repeat);
+  return start ? nextPeriod(repeat, start) : null;
+}
+
 const lastRun = new Map<string, number>();
 
 /**
@@ -58,7 +64,7 @@ export async function settleMissed(userId: string) {
 
   const tasks = await db
     .collection<CustomTaskDoc & { settledThrough?: Date | null }>("tasks")
-    .find({ userId, repeat: { $ne: "once" } })
+    .find({ userId, penalty: true, repeat: { $ne: "once" } })
     .toArray();
 
   const lost = emptyStats();

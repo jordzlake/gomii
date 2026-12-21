@@ -15,6 +15,8 @@ export type CustomTaskDoc = {
   difficulty: Difficulty;
   repeat: Repeat;
   stats: StatBlock;
+  /** The player chose to lose points when they skip this one. */
+  penalty?: boolean;
   createdAt: Date;
 };
 
@@ -66,6 +68,7 @@ export async function customTasks(userId: string): Promise<Task[]> {
     stats: { ...emptyStats(), ...d.stats },
     points: statTotal(d.stats),
     custom: true,
+    penalty: d.penalty === true,
   }));
 }
 
@@ -141,6 +144,7 @@ export async function findTask(userId: string, key: string): Promise<Task | null
       stats: { ...emptyStats(), ...d.stats },
       points: statTotal(d.stats),
       custom: true,
+      penalty: d.penalty === true,
     };
   }
   return PRESET_TASKS.find((t) => t.key === key) ?? null;

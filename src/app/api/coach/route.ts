@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { currentUser } from "@/lib/auth";
 import { coachFor } from "@/lib/coach";
 
-/** Wisp's suggestions for right now. */
+/** Miimii's suggestions for right now. */
 export async function GET() {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });

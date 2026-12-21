@@ -7,7 +7,7 @@ import { DIFFICULTY, Difficulty, STAT_KEYS, StatKey } from "@/lib/stats";
 import type { IconName } from "@/data/emoji";
 import { PRESET_TASKS } from "@/lib/tasks";
 
-/** Wisp alone picks a task's stats, at most this many. */
+/** Miimii alone picks a task's stats, at most this many. */
 export const AI_STATS = 3;
 export const MAX_STATS = 3;
 

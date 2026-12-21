@@ -130,5 +130,5 @@ export function useTaskFlow({ categories = [] as string[], onSwapped }: { catego
     </Portal>
   );
 
-  return { open: setOpen, setToast, ui };
+  return { open: setOpen, complete, setToast, ui };
 }

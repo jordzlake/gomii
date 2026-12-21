@@ -12,11 +12,13 @@ import { STATS } from "@/lib/stats";
 import { rankByInterest, startAi, useAiStatus } from "@/lib/ai/client";
 import type { CoachTip } from "@/lib/coach";
 import { sfx } from "@/lib/sound";
-import { burstFrom, reducedMotion } from "@/lib/fx";
+import { burstFrom, centreOf, reducedMotion, shockwave } from "@/lib/fx";
 import WispSprite, { type WispMood } from "./WispSprite";
 import { quip } from "@/lib/quips";
+import VoiceDesk, { type VoiceMood } from "./VoiceDesk";
+import { onWake, speechSupported, wakeEnabled } from "@/lib/speech";
 
-// Wisp: a small glowing coach that lives in the corner. It gathers suggestions
+// Miimii: a small glowing coach that lives in the corner. It gathers suggestions
 // from the coach rules (/api/coach), re-orders them by what you tend to enjoy
 // using the on-device model, and speaks up now and then. It cheers when you
 // finish a task, thinks while the AI works, and dozes off if you leave it be.
@@ -71,6 +73,9 @@ export default function Mascot() {
   const [typed, setTyped] = useState(0);
   const [cheer, setCheer] = useState(false);
   const [asleep, setAsleep] = useState(false);
+  const [voice, setVoice] = useState<VoiceMood>(null);
+  const [start, setStart] = useState<{ mode: "listen" | "say" | "quiet"; text?: string; n: number }>({ mode: "quiet", n: 0 });
+  const [hands, setHands] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const sprite = useRef<SVGSVGElement>(null);
   const lastActive = useRef(Date.now());
@@ -85,7 +90,7 @@ export default function Mascot() {
     return () => window.removeEventListener("gomii:mascot", sync);
   }, []);
 
-  // Load the model once the page has settled, whether or not Wisp is shown:
+  // Load the model once the page has settled, whether or not Miimii is shown:
   // task creation and search use it too.
   useEffect(() => {
     const go = () => startAi();
@@ -153,7 +158,7 @@ export default function Mascot() {
     };
   }, [tips, on, open, path]);
 
-  // Type the speech bubble out, so Wisp looks like it's talking.
+  // Type the speech bubble out, so Miimii looks like it's talking.
   useEffect(() => {
     setTyped(0);
     if (!bubble) return;
@@ -184,6 +189,7 @@ export default function Mascot() {
       lastActive.current = Date.now();
       setBubble(text);
       sfx("chirp");
+      if (btn.current) burstFrom(btn.current, { count: 10, size: 15, speed: 2.2 });
       if (sprite.current && !reducedMotion())
         gsap.fromTo(sprite.current, { y: 6, scaleY: 0.88 }, { y: 0, scaleY: 1, duration: 0.6, ease: "elastic.out(1.3, 0.35)", clearProps: "transform" });
       clearTimeout(hide);
@@ -214,7 +220,7 @@ export default function Mascot() {
       setCheer(true);
       clearTimeout(t);
       t = setTimeout(() => setCheer(false), 3200);
-      if (btn.current) burstFrom(btn.current, { count: 12, size: 16, speed: 2 });
+      if (btn.current) burstFrom(btn.current, { count: 24, size: 18, speed: 3.4 });
       sfx("chirp", 0.35);
       // Let the reward screen finish before saying anything.
       setTimeout(() => quip("done"), 2600);
@@ -255,11 +261,37 @@ export default function Mascot() {
     }
   }, [open]);
 
-  function toggle() {
+  // "Hey Miimii": opens the panel and acts on whatever came after the name.
+  useEffect(() => {
+    if (!on) return;
+    const sync = () => setHands(wakeEnabled() && speechSupported());
+    sync();
+    window.addEventListener("gomii:wake", sync);
+    const off = onWake((rest) => {
+      setAsleep(false);
+      lastActive.current = Date.now();
+      setBubble(null);
+      sfx("chirp");
+      if (btn.current) {
+        burstFrom(btn.current, { count: 22, size: 18, speed: 3.6 });
+        shockwave(...centreOf(btn.current), { count: 22, speed: 5 });
+      }
+      setStart((s) => ({ mode: rest.length > 2 ? "say" : "listen", text: rest, n: s.n + 1 }));
+      setOpen(true);
+    });
+    return () => {
+      window.removeEventListener("gomii:wake", sync);
+      off();
+    };
+  }, [on]);
+
+  /** Tapping Miimii opens the panel and starts listening; tapping a speech bubble only opens it. */
+  function toggle(mode: "listen" | "quiet" = "quiet") {
     setBubble(null);
+    setStart((s) => ({ mode, n: s.n + 1 }));
     setOpen((o) => !o);
     sfx(open ? "close" : "open");
-    if (!open && btn.current) burstFrom(btn.current, { count: 8, size: 14, speed: 1.6 });
+    if (!open && btn.current) burstFrom(btn.current, { count: 18, size: 17, speed: 3 });
     if (open) sfx("boop", 0.05);
   }
 
@@ -273,11 +305,12 @@ export default function Mascot() {
   if (!on) return flow.ui;
 
   const pageTip = PAGE_TIPS[path];
-  const count = tips.filter((t) => t.score >= 0.6).length;
   const talking = !!bubble && typed < bubble.length;
   const mood: WispMood = cheer
     ? "happy"
-    : talking
+    : voice
+      ? voice
+      : talking
       ? "talk"
       : asleep && !open && !bubble
         ? "sleep"
@@ -296,7 +329,7 @@ export default function Mascot() {
   return (
     <>
       {bubble && !open && (
-        <button className="gem-bubble anim-pop" onClick={toggle} data-sfx="none" aria-label={bubble}>
+        <button className="gem-bubble anim-pop" onClick={() => toggle()} data-sfx="none" aria-label={bubble}>
           <span aria-hidden="true">
             {bubble.slice(0, typed)}
             <span style={{ visibility: "hidden" }}>{bubble.slice(typed)}</span>
@@ -305,19 +338,21 @@ export default function Mascot() {
       )}
 
       {open && (
-        <div className="gem-panel" ref={panel} role="dialog" aria-label="Wisp, your coach">
+        <div className="gem-panel" ref={panel} role="dialog" aria-label="Miimii, your coach">
           <div className="spread" style={{ marginBottom: 10 }}>
             <div className="row" style={{ gap: 8 }}>
               <WispSprite mood={mood === "sleep" ? "idle" : mood} size={40} />
               <div>
-                <b>Wisp</b>
+                <b>Miimii</b>
                 <div className="faint" style={{ fontSize: 12 }}>{status}</div>
               </div>
             </div>
-            <button className="icon-btn" style={{ width: 34, height: 34 }} onClick={toggle} aria-label="Close" data-sfx="none">
+            <button className="icon-btn" style={{ width: 34, height: 34 }} onClick={() => toggle()} aria-label="Close" data-sfx="none">
               <Icon name="close" size={16} />
             </button>
           </div>
+
+          <VoiceDesk key={start.n} start={start} onMood={setVoice} onDone={flow.complete} onClose={() => setOpen(false)} />
 
           {pageTip && <p className="gem-page">{pageTip}</p>}
 
@@ -362,9 +397,9 @@ export default function Mascot() {
         </div>
       )}
 
-      <button ref={btn} className="gem" onClick={toggle} aria-label={`Wisp, your coach${count ? `: ${count} suggestions` : ""}`} aria-expanded={open} data-sfx="none">
+      <button ref={btn} className="gem wisp-host" onClick={() => toggle("listen")} aria-label="Talk to Miimii" aria-expanded={open} data-sfx="none">
         <WispSprite ref={sprite} mood={mood} size={72} track={!open} />
-        {count > 0 && !open && mood !== "sleep" && <span className="badge gem-badge">{count > 9 ? "9+" : count}</span>}
+        {hands && !open && <span className="gem-ear" title="Listening for “Hey Miimii”" />}
       </button>
 
       {flow.ui}

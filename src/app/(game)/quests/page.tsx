@@ -2,6 +2,7 @@ import { currentUser } from "@/lib/auth";
 import { allTasksFor, lastCompletions, userCategories } from "@/lib/queries";
 import { bookTask, topBooks } from "@/lib/books";
 import { isAvailable, PRESET_CATEGORIES, type ClientTask } from "@/lib/tasks";
+import { tasteOf } from "@/lib/taste";
 import TopBar from "@/components/TopBar";
 import QuestsView from "@/components/QuestsView";
 
@@ -10,11 +11,12 @@ export const dynamic = "force-dynamic";
 export default async function QuestsPage({ searchParams }: { searchParams: { tab?: string } }) {
   const user = (await currentUser())!;
   const hiddenKeys = user.hiddenTasks ?? [];
-  const [{ preset, custom }, books, last, mine] = await Promise.all([
+  const [{ preset, custom }, books, last, mine, taste] = await Promise.all([
     allTasksFor(user.id, user.level, hiddenKeys),
     topBooks(),
     lastCompletions(user.id),
     userCategories(user.id),
+    tasteOf(user),
   ]);
 
   // Unlocked first, then the next few locked ones so progress feels visible.
@@ -24,7 +26,7 @@ export default async function QuestsPage({ searchParams }: { searchParams: { tab
     .slice(0, 12);
 
   const all = [...custom, ...preset.filter((t) => t.unlocked), ...nextLocked];
-  const visible = all.filter((t) => !t.hidden);
+  const visible = all.filter((t) => !t.hidden).map((t) => ({ ...t, fit: t.custom ? 0 : Math.round((taste.get(t.key) ?? 0) * 100) / 100 }));
   const hidden = [...custom, ...preset].filter((t) => t.hidden);
   const unlocked = preset.filter((t) => t.unlocked).length;
 
@@ -50,7 +52,8 @@ export default async function QuestsPage({ searchParams }: { searchParams: { tab
         hidden={JSON.parse(JSON.stringify(hidden))}
         books={JSON.parse(JSON.stringify(shelf))}
         categories={categories}
-        initialTab={searchParams.tab === "reading" ? "reading" : "quests"}
+        personal={Boolean(user.profile)}
+        initialTab={searchParams.tab === "reading" || searchParams.tab === "yours" ? searchParams.tab : "quests"}
       />
     </>
   );

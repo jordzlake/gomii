@@ -70,7 +70,7 @@ export default function TaskList({
     };
     return tasks
       .filter((t) => (category === "All" || t.category === category) && (stat === "All" || (t.stats[stat] ?? 0) > 0) && match(t) > 0)
-      .sort((a, b) => (q ? match(b) - match(a) : 0) || order(a) - order(b) || a.levelUnlocked - b.levelUnlocked);
+      .sort((a, b) => (q ? match(b) - match(a) : 0) || order(a) - order(b) || (b.fit ?? 0) - (a.fit ?? 0) || a.levelUnlocked - b.levelUnlocked);
   }, [tasks, category, stat, query, scores]);
 
   const shown = limit && !showAll ? visible.slice(0, limit) : visible;

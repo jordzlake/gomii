@@ -54,6 +54,7 @@ export async function POST(req: Request) {
           hiddenTasks: [],
           cheersReceived: 0,
           draw: null,
+          profile: null,
           notified: {},
         },
       }

@@ -2,7 +2,7 @@
 
 import type { StatKey } from "@/lib/stats";
 
-// Little encouraging things Wisp says when you do something. Only sometimes:
+// Little encouraging things Miimii says when you do something. Only sometimes:
 // each kind has a chance, and there's a cooldown between any two quips.
 
 export type QuipKind = "typing" | "added" | "done" | "goal" | "nav";
@@ -77,7 +77,7 @@ function pick(list: string[]): string {
   return line;
 }
 
-/** Ask Wisp to maybe say something. Most calls stay quiet, on purpose. */
+/** Ask Miimii to maybe say something. Most calls stay quiet, on purpose. */
 export function quip(kind: QuipKind, ctx: { stat?: StatKey; path?: string } = {}) {
   if (typeof window === "undefined") return;
   const now = Date.now();

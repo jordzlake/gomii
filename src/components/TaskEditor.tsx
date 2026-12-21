@@ -6,7 +6,7 @@ import Icon from "./Icons";
 import AiLine from "./AiLine";
 import { useLockedStats } from "./useLockedStats";
 import { useAllocation } from "./useAllocation";
-import { DifficultyPicker, IconPicker, RepeatPicker, StatPicker } from "./Pickers";
+import { DifficultyPicker, IconPicker, PenaltySwitch, RepeatPicker, StatPicker } from "./Pickers";
 import { DIFFICULTY, Difficulty, STATS } from "@/lib/stats";
 import type { ClientTask, Repeat } from "@/lib/taskMeta";
 import type { IconName } from "@/data/emoji";
@@ -26,9 +26,10 @@ export default function TaskEditor({
   const [difficulty, setDifficulty] = useState<Difficulty>(task.difficulty);
   const [repeat, setRepeat] = useState<Repeat>(task.repeat);
   const [icon, setIcon] = useState<IconName>(task.icon);
+  const [penalty, setPenalty] = useState(task.penalty === true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Wisp picks the stats from the task's name; players can't change them.
+  // Miimii picks the stats from the task's name; players can't change them.
   const { alloc, thinking } = useAllocation(title);
   const stats = useLockedStats(
     thinking ? null : alloc,
@@ -44,7 +45,7 @@ export default function TaskEditor({
     const res = await fetch("/api/tasks", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ key: task.key, title, category, difficulty, repeat, icon, statKeys }),
+      body: JSON.stringify({ key: task.key, title, category, difficulty, repeat, icon, statKeys, penalty }),
     });
     setBusy(false);
     if (!res.ok) {
@@ -106,6 +107,7 @@ export default function TaskEditor({
           <span className="label">How often</span>
           <RepeatPicker value={repeat} onChange={setRepeat} />
         </div>
+        <PenaltySwitch repeat={repeat} value={penalty} onChange={setPenalty} />
 
         <div className="field">
           <span className="label">Stats it raises</span>

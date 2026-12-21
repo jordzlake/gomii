@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { settleMissed } from "./penalty";
+import type { Profile } from "./ai/plan";
 import { SignJWT, jwtVerify } from "jose";
 import { ObjectId } from "mongodb";
 import { getDb } from "./db";
@@ -32,6 +33,8 @@ export type UserDoc = {
   tz?: string;
   /** Last local day each reminder slot was sent, e.g. { morning: "2026-12-21" }. */
   notified?: Record<string, string>;
+  /** What the player told Miimii about themselves. */
+  profile?: Profile | null;
   createdAt: Date;
 };
 

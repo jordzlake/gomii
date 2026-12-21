@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/db";
 import { getUserId, UserDoc } from "@/lib/auth";
 import { lastCompletions } from "@/lib/queries";
+import { tasteOf } from "@/lib/taste";
 import { topBooks } from "@/lib/books";
 import { dayKey, deal, doneToday, resolveCards } from "@/lib/draw";
 import { FREE_SWAPS, SWAP_COST, emptyStats } from "@/lib/stats";
@@ -35,7 +36,11 @@ export async function POST(req: Request) {
     );
   }
 
-  const [last, books] = await Promise.all([lastCompletions(userId), topBooks()]);
+  const [last, books, taste] = await Promise.all([
+    lastCompletions(userId),
+    topBooks(),
+    tasteOf({ id: userId, profile: user.profile, hiddenTasks: user.hiddenTasks }),
+  ]);
   const ctx = {
     userId,
     level: user.level,
@@ -43,6 +48,7 @@ export async function POST(req: Request) {
     last,
     hidden: new Set(user.hiddenTasks ?? []),
     books,
+    taste,
   };
 
   const current = await resolveCards(draw.keys, books);

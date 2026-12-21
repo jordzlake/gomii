@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import Ambient from "./Ambient";
 import Diamond from "./Diamond";
-import { burst, reducedMotion } from "@/lib/fx";
+import { burst, centreOf, reducedMotion, shockwave, shower, stream } from "@/lib/fx";
 import { sfx } from "@/lib/sound";
 import Emoji from "./Emoji";
 import { STATS, StatKey, scoreDigits } from "@/lib/stats";
@@ -27,7 +27,18 @@ export type Reward = {
 const CLUSTER_SLOTS = ["c-a", "c-b", "c-c", "c-d", "c-e"];
 
 /** Results screen: big diamond, a counting score, and the gains laid out as a cluster. */
-export default function RewardOverlay({ reward, onClose }: { reward: Reward; onClose: () => void }) {
+export default function RewardOverlay({ reward, onClose: close }: { reward: Reward; onClose: () => void }) {
+  // On the way out, the XP flies up to your level badge.
+  function onClose() {
+    const from = root.current?.querySelector(".cluster .c-big");
+    const home = document.querySelector(".topbar .dia, .avatar");
+    if (from && home) {
+      const to = centreOf(home);
+      stream(centreOf(from), to, { count: 22, spread: 70, size: 17 });
+      setTimeout(() => burst(to[0], to[1], { count: 14, size: 17, speed: 2.6 }), 760);
+    }
+    close();
+  }
   const root = useRef<HTMLDivElement>(null);
   const end = reward.totalXp ?? reward.xp;
   const [score, setScore] = useState(Math.max(0, end - reward.xp));
@@ -79,10 +90,22 @@ export default function RewardOverlay({ reward, onClose }: { reward: Reward; onC
         const [x, y] = centre();
         burst(x, y, { count: 40, size: 24, speed: 6, life: 70, hot: true, spread: 60 });
         burst(x, y, { count: 10, size: 40, speed: 3, life: 90, hot: true, spread: 80 });
+        shockwave(x, y, { count: 34, speed: 9, size: 16, life: 44, hot: true, spread: 40 });
+        if (levelUp || reward.bonus || reward.kind === "goal") shower({ count: 60, hot: true });
       }, 120);
+      // The gains light up one by one, each in its own colour.
+      slots.forEach((_, i) =>
+        setTimeout(() => {
+          const d = root.current?.querySelector(`.cluster .${CLUSTER_SLOTS[i]}`);
+          if (!d) return;
+          const [x, y] = centreOf(d);
+          burst(x, y, { count: 8, size: 18, speed: 2.6, life: 46, hot: true, spread: 24 });
+        }, 620 + i * 80)
+      );
       if (levelUp) {
         setTimeout(() => {
           const [x, y] = centre();
+          shockwave(x, y, { count: 40, speed: 12, size: 20, life: 50, hot: true, spread: 50, colors: ["#ffe38a", "#ffb86b"] });
           burst(x, y, { count: 60, size: 26, speed: 7.5, life: 90, hot: true, spread: 70, colors: ["#ffe38a", "#ffb86b", "#b49cff"] });
         }, reward.bonus ? 2150 : 1700);
       }

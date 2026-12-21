@@ -3,15 +3,15 @@
 import { forwardRef, useEffect, useId, useRef } from "react";
 import { reducedMotion } from "@/lib/fx";
 
-// Wisp: a small glowing spirit, drawn in SVG and animated with CSS so it keeps
+// Miimii: a small glowing spirit, drawn in SVG and animated with CSS so it keeps
 // moving even while the page is busy. The parent picks its mood.
 
-export type WispMood = "idle" | "talk" | "happy" | "think" | "sleep";
+export type WispMood = "idle" | "talk" | "happy" | "think" | "sleep" | "listen";
 
 type Props = {
   mood?: WispMood;
   size?: number;
-  /** Pupils follow the pointer. Only one Wisp on screen should do this. */
+  /** Pupils follow the pointer. Only one Miimii on screen should do this. */
   track?: boolean;
 };
 
@@ -99,6 +99,12 @@ const WispSprite = forwardRef<SVGSVGElement, Props>(function WispSprite({ mood =
         <ellipse className="wisp-o" cx="60" cy="69" rx="3.2" ry="3.6" fill="var(--wisp-ink)" />
       </g>
 
+      <g className="wisp-waves" fill="none" stroke="var(--wisp-glow)" strokeWidth="3" strokeLinecap="round">
+        <path d="M24 46 q-8 12 0 24" />
+        <path d="M14 40 q-12 18 0 36" />
+        <path d="M96 46 q8 12 0 24" />
+        <path d="M106 40 q12 18 0 36" />
+      </g>
       <g className="wisp-dots" fill="var(--wisp-ink)">
         <circle cx="30" cy="30" r="3" />
         <circle cx="21" cy="22" r="3" />

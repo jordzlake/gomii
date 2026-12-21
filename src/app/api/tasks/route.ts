@@ -6,6 +6,7 @@ import { getUserId } from "@/lib/auth";
 import { DIFFICULTY, Difficulty, STAT_KEYS, StatBlock, StatKey, emptyStats } from "@/lib/stats";
 import { IconName, isIcon } from "@/data/emoji";
 import { Repeat } from "@/lib/tasks";
+import { penaltyStart } from "@/lib/penalty";
 
 const REPEATS: Repeat[] = ["once", "daily", "weekly", "monthly", "yearly"];
 
@@ -42,6 +43,7 @@ export async function POST(req: Request) {
     difficulty,
     repeat,
     stats,
+    penalty: body.penalty === true && repeat !== "once",
     createdAt: new Date(),
   });
 
@@ -79,14 +81,29 @@ export async function PATCH(req: Request) {
   for (const k of chosen) stats[k] = DIFFICULTY[difficulty].points;
 
   const db = await getDb();
-  const result = await db
-    .collection("tasks")
-    .updateOne(
-      { _id: new ObjectId(id), userId },
-      { $set: { title, category, icon, difficulty, repeat, stats, updatedAt: new Date() } }
-    );
+  const _id = new ObjectId(id);
+  const before = await db.collection("tasks").findOne({ _id, userId });
+  if (!before) return NextResponse.json({ error: "Unknown task." }, { status: 404 });
 
-  if (result.matchedCount === 0) return NextResponse.json({ error: "Unknown task." }, { status: 404 });
+  const penalty = body.penalty === true && repeat !== "once";
+  // Switched on, or a new rhythm: count from the next full period, never backwards.
+  const restart = penalty && (before.penalty !== true || before.repeat !== repeat);
+  await db.collection("tasks").updateOne(
+    { _id, userId },
+    {
+      $set: {
+        title,
+        category,
+        icon,
+        difficulty,
+        repeat,
+        stats,
+        penalty,
+        updatedAt: new Date(),
+        ...(restart ? { settledThrough: penaltyStart(repeat) } : {}),
+      },
+    }
+  );
 
   // Past completions keep the stats they paid at the time; only future ones change.
   return NextResponse.json({ ok: true });

@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   description: "Small, real tasks that grow eight stats: cook, learn, move, save, connect. A fresh hand of tasks every day.",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, statusBarStyle: "default", title: "gomii" },
-  icons: { icon: "/icons/icon-192.png", apple: "/icons/icon-180.png" },
+  icons: { icon: "/icons/wisp-192.png", apple: "/icons/wisp-180.png" },
 };
 
 export const viewport: Viewport = {

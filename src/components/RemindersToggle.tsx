@@ -66,7 +66,7 @@ export default function RemindersToggle() {
         const reg = await navigator.serviceWorker.ready;
         await reg.showNotification("Reminders are on", {
           body: "While gomii is open, it will nudge you at 9:00, 13:00, 19:00 and 21:00.",
-          icon: "/icons/icon-192.png",
+          icon: "/icons/wisp-192.png",
           tag: "gomii-hello",
         });
         setNote("These arrive while gomii is open. Set up push on the server for reminders when it is closed.");
@@ -112,7 +112,7 @@ export default function RemindersToggle() {
             ? "This browser can't show notifications. On iPhone, add gomii to your Home Screen first."
             : state === "blocked"
               ? "Notifications are blocked for gomii. Allow them in your browser or phone settings."
-              : "Your hand at 9:00, cards left at 13:00, routines at risk at 19:00 and 21:00."}
+              : "Your hand at 9:00, cards left at 13:00, open routines at 19:00, and a last call at 21:00 for any you chose to lose points on."}
         </div>
         {note && <div className="faint" style={{ fontSize: 13, marginTop: 4 }}>{note}</div>}
       </div>

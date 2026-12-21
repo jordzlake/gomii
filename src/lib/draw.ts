@@ -4,6 +4,7 @@ import type { DrawState, SessionUser } from "./auth";
 import { Book, bookTask, findBook } from "./books";
 import { PRESET_TASKS, Task, isAvailable, periodStart, primaryStat } from "./tasks";
 import { STAT_KEYS, StatBlock, StatKey } from "./stats";
+import { tasteOf } from "./taste";
 
 // The daily draw: five cards dealt fresh every morning.
 //
@@ -76,6 +77,8 @@ type Context = {
   last: Record<string, Date>;
   hidden: Set<string>;
   books: Book[];
+  /** How well each built-in task suits this player, 0 to 1. */
+  taste?: Map<string, number>;
 };
 
 function eligible(ctx: Context, exclude: Set<string>) {
@@ -121,7 +124,9 @@ export function deal(ctx: Context, seed: string, count: number, keep: Task[] = [
     const novelty = t.repeat === "once" ? 1.35 : 1;
     // Fresh unlocks feel like a reward for levelling.
     const fresh = ctx.level - t.levelUnlocked < 5 ? 1.25 : 1;
-    return pay * repeatPenalty * novelty * fresh * (0.6 + rng());
+    // What they told Miimii they want, and what they keep choosing.
+    const suits = 0.7 + 2.3 * (ctx.taste?.get(t.key) ?? 0);
+    return pay * repeatPenalty * novelty * fresh * suits * (0.6 + rng());
   };
 
   const take = (t: Task | null) => {
@@ -196,7 +201,8 @@ export async function ensureDraw(user: SessionUser, ctx: Omit<Context, "userId">
     if (cards.length === current.keys.length) return { draw: current, cards };
   }
 
-  const cards = deal({ ...ctx, userId: user.id }, `${user.id}:${today}:deal`, DRAW_SIZE);
+  const taste = ctx.taste ?? (await tasteOf(user));
+  const cards = deal({ ...ctx, taste, userId: user.id }, `${user.id}:${today}:deal`, DRAW_SIZE);
   const draw: DrawState = { day: today, keys: cards.map((c) => c.key), swaps: 0, bonus: false };
   await save(user.id, draw);
   return { draw, cards };

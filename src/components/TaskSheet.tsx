@@ -93,7 +93,7 @@ export default function TaskSheet({
           </Diamond>
         </div>
 
-        {task.custom && task.repeat !== "once" && (
+        {task.penalty && task.repeat !== "once" && (
           <p className="stake">
             Skip a {({ daily: "day", weekly: "week", monthly: "month", yearly: "year" } as Record<string, string>)[task.repeat]} and lose{" "}
             <b>{missCost(task.stats).xp} XP</b> and half its stat points. Your level stays safe.

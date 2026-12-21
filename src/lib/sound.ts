@@ -166,12 +166,12 @@ const SOUNDS = {
   hover(c: Ctx) {
     tone(c, { type: "sine", f: 1760, to: 1600, dur: 0.05, v: 0.03 });
   },
-  /** Wisp speaking up: two quick rising notes. */
+  /** Miimii speaking up: two quick rising notes. */
   chirp(c: Ctx) {
     tone(c, { type: "sine", f: 880, to: 1320, dur: 0.1, v: 0.08, glide: 0.07 });
     tone(c, { type: "sine", f: 1175, to: 1760, dur: 0.14, v: 0.07, glide: 0.09, at: 0.09, rev: true });
   },
-  /** Wisp being poked: a soft, squishy drop. */
+  /** Miimii being poked: a soft, squishy drop. */
   boop(c: Ctx) {
     tone(c, { type: "sine", f: 740, to: 370, dur: 0.12, v: 0.1, glide: 0.1 });
     sub(c, 120, 60, 0.1, 0.25);

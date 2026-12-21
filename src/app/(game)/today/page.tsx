@@ -10,9 +10,10 @@ import { getAvatar } from "@/data/emoji";
 import TopBar from "@/components/TopBar";
 import Hero from "@/components/Hero";
 import DrawDeck from "@/components/DrawDeck";
-import TaskList from "@/components/TaskList";
+import RoutineGroups from "@/components/RoutineGroups";
 import Emoji from "@/components/Emoji";
 import Diamond from "@/components/Diamond";
+import { AboutCard } from "@/components/AboutYou";
 import PenaltyNotice from "@/components/PenaltyNotice";
 import { unseenPenalties } from "@/lib/penalty";
 
@@ -58,7 +59,8 @@ export default async function TodayPage() {
     focus: weakest.slice(0, 2).find((k) => (t.stats[k] ?? 0) > 0) ?? null,
   }));
 
-  const routines = decorate(custom, user.level, last, hidden).filter((t) => !t.hidden);
+  // Finished one-offs leave the board; they stay under Yours on Quests.
+  const routines = decorate(custom, user.level, last, hidden).filter((t) => !t.hidden && (t.repeat !== "once" || t.available));
   const categories = Array.from(new Set([...mine.map((c) => c.name), ...PRESET_CATEGORIES, "Custom"]));
   const avatar = getAvatar(user.avatarId);
   const freeLeft = Math.max(0, FREE_SWAPS - draw.swaps);
@@ -95,6 +97,8 @@ export default async function TodayPage() {
         weekCount={weekCount}
       />
 
+      {!user.profile && <AboutCard />}
+
       <div className="section-head">
         <h2>Today&apos;s draw</h2>
         <span>{freeLeft > 0 ? `${freeLeft} free ${freeLeft === 1 ? "swap" : "swaps"}` : "swaps cost coins"}</span>
@@ -109,17 +113,17 @@ export default async function TodayPage() {
       />
 
       <div className="section-head">
-        <h2>Your routines</h2>
-        <span>{routines.filter((t) => t.available).length} waiting · skipping costs XP</span>
+        <h2>Your tasks</h2>
+        <span>{routines.filter((t) => t.available).length} waiting</span>
       </div>
       {routines.length === 0 ? (
         <div className="empty">
           <Emoji name="sparkles" size={44} animated />
-          <p>Tasks you make yourself live here, next to the daily draw.</p>
+          <p>Tasks you make yourself live here. Tap Miimii and say one out loud, or write it.</p>
           <Link href="/create" className="btn btn--sm" style={{ marginTop: 6 }}>Make one</Link>
         </div>
       ) : (
-        <TaskList tasks={JSON.parse(JSON.stringify(routines))} categories={categories} limit={6} />
+        <RoutineGroups tasks={JSON.parse(JSON.stringify(routines))} categories={categories} />
       )}
 
       <div className="section-head">

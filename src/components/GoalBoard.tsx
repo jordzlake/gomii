@@ -6,7 +6,7 @@ import Diamond from "./Diamond";
 import Emoji from "./Emoji";
 import Icon from "./Icons";
 import Meter from "./Meter";
-import { burstFrom } from "@/lib/fx";
+import { burstFrom, shower } from "@/lib/fx";
 import { suggestSteps } from "@/lib/ai/goals";
 import { sfx } from "@/lib/sound";
 import { IconPicker, StatPicker } from "./Pickers";
@@ -89,7 +89,7 @@ export default function GoalBoard({ goals: initial }: { goals: ClientGoal[] }) {
     const wasDone = goal.steps.find((st) => st.id === stepId)?.done;
     if (!wasDone) {
       sfx("select");
-      burstFrom(el, { count: 10, size: 16, speed: 2 });
+      burstFrom(el, { count: 20, size: 17, speed: 3 });
     }
     const data = await patch({ id: goal.id, action: "toggleStep", stepId });
     if (!data) {
@@ -123,7 +123,7 @@ export default function GoalBoard({ goals: initial }: { goals: ClientGoal[] }) {
   const [ideas, setIdeas] = useState<Record<string, string[]>>({});
   const [iconTouched, setIconTouched] = useState(false);
 
-  // Wisp tags the new goal's stats from its name (fixed), and its icon until the player picks one.
+  // Miimii tags the new goal's stats from its name (fixed), and its icon until the player picks one.
   const { alloc, thinking } = useAllocation(title.trim().length >= 3 ? title : "");
   const goalStats = useLockedStats(title.trim().length >= 3 ? alloc : null);
   const statKeys = goalStats.value;
@@ -168,6 +168,7 @@ export default function GoalBoard({ goals: initial }: { goals: ClientGoal[] }) {
     setDetail("");
     setStepsText("");
     quip("goal");
+    shower({ count: 36 });
     setIconTouched(false);
     setOpen(false);
     router.refresh();

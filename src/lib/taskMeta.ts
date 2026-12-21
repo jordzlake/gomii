@@ -16,6 +16,8 @@ export type Task = {
   stats: StatBlock;
   points: number;
   custom: boolean;
+  /** Skipping it costs points. Off unless the player turns it on for this task. */
+  penalty?: boolean;
   /** One line of how-to. */
   tip?: string;
   /** Link out, used by book recommendations. */
@@ -35,6 +37,8 @@ export type ClientTask = Task & {
   inDraw?: boolean;
   /** The weak stat this card grows, when it targets one. */
   focus?: string | null;
+  /** How well it suits this player, 0 to 1. */
+  fit?: number;
 };
 
 export function nextResetLabel(repeat: Repeat) {

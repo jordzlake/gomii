@@ -3,17 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import gsap from "gsap";
-import Emoji from "./Emoji";
+import TaskCard from "./TaskCard";
 import Icon from "./Icons";
 import Meter from "./Meter";
 import { useTaskFlow } from "./useTaskFlow";
 import { sfx } from "@/lib/sound";
-import { burstFrom, reducedMotion, wisp } from "@/lib/fx";
-import { DIFFICULTY, STATS, XP_PER_POINT } from "@/lib/stats";
+import { burstFrom } from "@/lib/fx";
 import type { ClientTask } from "@/lib/taskMeta";
-
-const STAT_COLOUR = Object.fromEntries(STATS.map((s) => [s.key, s.colour]));
-const STAT_NAME = Object.fromEntries(STATS.map((s) => [s.key, s.name]));
 
 export default function DrawDeck({
   cards,
@@ -69,23 +65,6 @@ export default function DrawDeck({
     fresh.forEach((el, i) => setTimeout(() => burstFrom(el, { count: 6, size: 18, speed: 1.4, life: 44 }), 380 + i * 90));
   }, [signature]);
 
-  // Finished cards give off a slow drift of wisps.
-  useEffect(() => {
-    if (reducedMotion()) return;
-    const id = setInterval(() => {
-      deck.current?.querySelectorAll<HTMLElement>(".card--done").forEach((el) => {
-        const r = el.getBoundingClientRect();
-        if (r.bottom < 0 || r.top > innerHeight || Math.random() > 0.5) return;
-        wisp(r.left + r.width * (0.3 + Math.random() * 0.4), r.top + r.height * (0.35 + Math.random() * 0.3), {
-          size: 13,
-          life: 70,
-          colors: ["#86f5cf", "#7ee0ff", "#ffe38a"],
-        });
-      });
-    }, 650);
-    return () => clearInterval(id);
-  }, []);
-
   function onScroll() {
     const el = deck.current;
     if (!el || window.innerWidth >= 760) return;
@@ -119,45 +98,9 @@ export default function DrawDeck({
   return (
     <div className="deck-wrap">
       <div className="deck" ref={deck} onScroll={onScroll}>
-        {cards.map((c, i) => {
-          const d = DIFFICULTY[c.difficulty];
-          const gains = STATS.filter((s) => (c.stats[s.key] ?? 0) > 0);
-          return (
-            <button
-              key={c.key}
-              data-key={c.key}
-              className={`card ${c.done ? "card--done" : ""} ${c.key.startsWith("b_") ? "card--book" : ""}`}
-              style={{ ["--i" as string]: i, ["--c" as string]: d.colour }}
-              onClick={() => flow.open(c)}
-              data-sfx="none"
-              aria-label={`${c.title}${c.done ? ", done" : ""}`}
-            >
-              <div className="card-body">
-                <Emoji name={c.icon} size={46} animated />
-                <div className="card-diff">{c.key.startsWith("b_") ? "Book pick" : d.label}</div>
-                <div className="card-title">{c.title}</div>
-                <div className="card-gains">
-                  {gains.map((s) => (
-                    <span key={s.key} className="gain" style={{ ["--c" as string]: s.colour }}>
-                      +{c.stats[s.key]} {s.key}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              {c.focus && !c.done && (
-                <span className="card-focus" style={{ ["--c" as string]: STAT_COLOUR[c.focus] }} title="Grows one of your lowest stats">
-                  ↑ {STAT_NAME[c.focus]}
-                </span>
-              )}
-              {c.done && (
-                <span className="card-clear">
-                  CLEAR
-                  <small>+{c.points * XP_PER_POINT} XP</small>
-                </span>
-              )}
-            </button>
-          );
-        })}
+        {cards.map((c, i) => (
+          <TaskCard key={c.key} task={c} index={i} onOpen={flow.open} />
+        ))}
       </div>
 
       <div className="deck-dots" aria-hidden="true">
