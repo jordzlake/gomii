@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { aiEnabled, setAiEnabled, useAiStatus } from "@/lib/ai/client";
 import { mascotEnabled, setMascotEnabled } from "./Mascot";
+import { earProgress } from "@/lib/ear";
 import { setWakeEnabled, speechSupported, wakeEnabled } from "@/lib/speech";
 import { setVoiceOn, speak, voiceOn } from "@/lib/speak";
 import { sfx } from "@/lib/sound";
@@ -16,6 +17,13 @@ export default function AiSettings() {
   const [talks, setTalks] = useState(true);
   const [wake, setWake] = useState(false);
   const [canHear, setCanHear] = useState(false);
+  const [ears, setEars] = useState<number | null>(null);
+  useEffect(() => {
+    const sync = () => setEars(earProgress());
+    sync();
+    window.addEventListener("gomii:ear-load", sync);
+    return () => window.removeEventListener("gomii:ear-load", sync);
+  }, []);
 
   useEffect(() => {
     setGem(mascotEnabled());
@@ -90,7 +98,13 @@ export default function AiSettings() {
           <div className="muted" style={{ fontSize: 14 }}>
             {!canHear
               ? "This browser can't listen. You can still type to Miimii."
-              : "Say it, wait for the chirp, then tell Miimii what to do. It listens on this device while gomii is open on screen, as often as you like. After the chirp, your browser turns speech into text, and may use its own online service to do it."}
+              : `Say it, then what you want, in one go if you like. ${
+                  ears === 100
+                    ? "Everything is heard and understood on this device."
+                    : ears === -1
+                      ? "This device can't run Miimii's own ears, so your browser turns speech into text, and may use its own online service to do it."
+                      : `Miimii's own ears download once, about 95 MB${ears ? ` (${ears}% so far)` : ""}. Until then your browser turns speech into text, and may use its own online service.`
+                }`}
           </div>
         </div>
         <button

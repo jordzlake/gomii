@@ -1,5 +1,5 @@
 // gomii service worker: cache the shell, fonts and emoji; always revalidate pages.
-const CACHE = "gomii-v7";
+const CACHE = "gomii-v8";
 const PRECACHE = ["/offline.html", "/logo.svg", "/manifest.webmanifest", "/icons/wisp-192.png"];
 
 // Google Fonts and the Noto animated emoji never change at a given URL.
@@ -14,7 +14,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && !k.startsWith("gomii-ear")).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -47,8 +47,11 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
 
+  // Miimii's ears look after their own storage.
+  if (url.pathname.startsWith("/ear/") && !url.pathname.endsWith(".js")) return;
+
   // The on-device AI and "Hey Miimii" listener never changes at a given path.
-  if (url.pathname.startsWith("/ai/") || url.pathname.startsWith("/hey/") || url.pathname === "/ai-worker.js") {
+  if (url.pathname.startsWith("/ai/") || url.pathname.startsWith("/hey/") || url.pathname.startsWith("/ear/") || url.pathname === "/ai-worker.js") {
     event.respondWith(cacheFirst(request));
     return;
   }

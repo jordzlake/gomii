@@ -9,6 +9,7 @@ import WispSprite, { type WispMood } from "./WispSprite";
 import { allocate, startAi, type Allocation } from "@/lib/ai/client";
 import { familiar } from "@/lib/ai/lexical";
 import { fixFront, matchTasks, readAnswer, readChange, readCorrection, readYesNo, understand, type Change, type Match } from "@/lib/voice";
+import { earProgress } from "@/lib/ear";
 import { converse, setWakeEnabled, speechSupported, wakeEnabled, type Conversation } from "@/lib/speech";
 import { hush, pickLine, speak, type LineId } from "@/lib/speak";
 import { useAwake } from "./useAwake";
@@ -40,6 +41,8 @@ type Stage =
 
 const OFTEN: Record<Repeat, string> = { daily: "every day", weekly: "every week", monthly: "every month", yearly: "every year", once: "just once" };
 const HARDER: Difficulty[] = ["easy", "medium", "hard", "veryhard"];
+/** "Every day", "three times a week": how often, with no task named. */
+const RHYTHM = /^(?:(?:make it |do it )?(?:every|each|once|twice|\w+ times)(?: a| per| single| other)* (?:days?|weeks?|months?|years?|nights?|mornings?|evenings?|weekdays?|weekends?|\w+days?)|daily|weekly|monthly|yearly|(?:just |only )?once)$/i;
 const WAKE_ASKED = "gomii-wake-asked";
 /** How long a question waits for an answer, and how long a quiet conversation stays open. */
 const ANSWER_WAIT = 14_000;
@@ -85,6 +88,15 @@ export default function VoiceScreen({
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLButtonElement>(null);
 
+  // The better ears arrive once, in the background.
+  const [pct, setPct] = useState<number | null>(null);
+  useEffect(() => {
+    const sync = () => setPct(earProgress());
+    sync();
+    window.addEventListener("gomii:ear-load", sync);
+    return () => window.removeEventListener("gomii:ear-load", sync);
+  }, []);
+
   useAwake(ear !== "closed" || mood === "talk");
 
   const load = useCallback((fresh = false) => {
@@ -110,6 +122,7 @@ export default function VoiceScreen({
     if (!o.keepWords) setWords("");
     asked.current = stage.current.k === "ready" ? 0 : Date.now();
     chat.current?.pause(stage.current.k === "ready" ? 2_800 : 1_700);
+    context();
     chat.current?.speaking(l.text, (o.act ? 350 : 0) + l.long * 1000); // from now on, her own words are ignored
     (async () => {
       if (o.act) {
@@ -129,6 +142,13 @@ export default function VoiceScreen({
         if (alive.current && mine === turn.current) onClose();
       }
     })();
+  }
+
+  /** Tells the ears what to expect: an answer to the question, or one of your tasks. */
+  function context() {
+    const k = stage.current.k;
+    chat.current?.expect({ stage: k });
+    load().then((all) => alive.current && chat.current?.expect({ stage: stage.current.k, mine: all.filter((t) => t.custom || t.inDraw).map((t) => t.title) }));
   }
 
   const rest = () => setMood(earNow.current === "open" ? "listen" : "idle");
@@ -173,6 +193,7 @@ export default function VoiceScreen({
     });
     chat.current.pause(stage.current.k === "ready" ? 2_800 : 1_700);
     chat.current.open();
+    context();
   }
 
   /** Lines up a sentence, so talking quickly never loses anything. */
@@ -242,6 +263,8 @@ export default function VoiceScreen({
       stage.current = { k: "ready" };
       if (c === "" || understand(heard).kind === "cancel") return say("okay", { act: "nod" });
       const m = find(c || heard, await load());
+      // Never remove something on a loose match.
+      if (m && s.to === "remove" && m.score < 0.62) return ask("didYouMean", `Remove “${m.task.title}”?`, () => drop(m.task), () => say("okay", { act: "nod" }));
       if (m) return s.to === "edit" ? askChange(m.task) : s.to === "remove" ? drop(m.task) : finish(m.task);
       const h = understand(heard);
       // Not a name on the list. A whole new command is fine; otherwise ask once more.
@@ -279,6 +302,13 @@ export default function VoiceScreen({
     }
     const h = understand(text);
 
+    // Only a rhythm, with no question open: it's about the task just added, or the task is missing.
+    const often = readAnswer(text);
+    if (RHYTHM.test(text.trim()) && often.kind === "often") {
+      if (it.current && Date.now() - justAdded.current < 25_000) return change(it.current, { repeat: often.repeat });
+      return fresh("whatTask");
+    }
+
     switch (h.kind) {
       case "cancel":
         return say("bye", { act: "wave", then: "close" });
@@ -310,6 +340,7 @@ export default function VoiceScreen({
       }
       case "change": {
         const m = find(h.what, tasks);
+        if (!m && /^(?:it|that|this)$/i.test(h.what)) return pick("edit", "whichOne");
         return m ? change(m.task, h.to) : begin(h.whole);
       }
       case "edit": {
@@ -342,7 +373,8 @@ export default function VoiceScreen({
       .sort((x, y) => y.v - x.v)[0].a;
   }
 
-  function find(what: string, tasks: ClientTask[]): Match | null {
+  function find(said: string, tasks: ClientTask[]): Match | null {
+    const what = said.replace(/^(?:the|my) (.+) (?:one|task)$/i, "$1");
     if (/^(?:it|that|this|that one|this one|the last one|last one)$/i.test(what) && it.current) return { task: it.current, score: 1 };
     const own = matchTasks(what, tasks.filter((t) => t.custom || t.inDraw))[0];
     if (own && own.score >= 0.45) return own;
@@ -627,6 +659,7 @@ export default function VoiceScreen({
           <p className="vs-words">{words || "\u00a0"}</p>
           <p className="vs-line" aria-live="polite">{line || status}</p>
           <span className={`vs-ear vs-ear--${ear}`}>{line ? status : ""}</span>
+          {pct !== null && pct >= 0 && pct < 100 && <small className="vs-load">Getting better ears, just this once: {pct}%</small>}
           <div className="vs-opts">
             {options.map((o, i) => (
               <button

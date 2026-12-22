@@ -1,14 +1,15 @@
 "use client";
 
-// Listening, on top of the browser's speech recognition.
-//
-// Rules that keep the microphone calm:
+// Listening. gomii's own ears (ear.ts) do it whenever they've loaded: one
+// microphone that stays open for as long as you talk. Until then, or where they
+// can't run, it's the browser's speech recognition, with these rules to keep the
+// microphone calm:
 //   - only one recogniser exists at a time, and a new one waits for the old to let go;
 //   - a conversation is one long session, not one per sentence;
 //   - phones chime whenever it opens, so there it reopens only after you have
 //     actually said something, or tapped.
 
-import { hearName, loadHey } from "./hey";
+import { canTalk, earPossible, expectWords, hearName, hearTalk, isPhone, loadEar, type Context } from "./ear";
 import { afterWake } from "./voice";
 
 type Alt = { transcript: string; confidence: number };
@@ -40,7 +41,7 @@ function engine(): RecClass | null {
 }
 
 export function speechSupported() {
-  return engine() !== null;
+  return engine() !== null || earPossible();
 }
 
 export type SpeechEnd = "done" | "silent" | "blocked" | "offline" | "stopped";
@@ -56,11 +57,6 @@ function join(before: string, next: string) {
   if (!a || b.startsWith(`${a} `)) return next.trim();
   if (a.endsWith(` ${b}`)) return before;
   return `${before} ${next.trim()}`;
-}
-
-export function isPhone() {
-  const ua = navigator.userAgent;
-  return /Android|iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 }
 
 const language = () => (navigator.language?.startsWith("en") ? navigator.language : "en-US");
@@ -208,21 +204,172 @@ export type Conversation = {
   speaking: (line: string | null, ms?: number) => void;
   /** Quiet time that ends a sentence. */
   pause: (ms: number) => void;
+  /** What Miimii just asked, and the names of your tasks: helps with guessing right. */
+  expect: (c: Context) => void;
   isOpen: () => boolean;
   end: () => void;
 };
+
+type Hears = {
+  onState: (s: "opening" | "open" | "closed") => void;
+  onInterim: (text: string) => void;
+  /** A finished sentence: every reading on offer, best first. */
+  onHeard: (alternatives: string[]) => void;
+  onBlocked: (why: "blocked" | "offline") => void;
+};
+
+const TALKED = "gomii-talked";
+const CALL = /^\W*(?:(?:hey|hi|hay|hello|ey|okay|ok|a)\W+)?(?:mii?mii?|mimmy|mimmie|mi mi|me me|mee ?mee|meme)\b[\s,.!?]*/i;
+
+/** Starts a conversation with whichever ears are ready. */
+export function converse(o: Hears): Conversation {
+  try {
+    localStorage.setItem(TALKED, "1");
+  } catch {
+    /* private mode */
+  }
+  void loadEar("talk");
+  return canTalk() || !engine() ? ownConverse(o) : browserConverse(o);
+}
+
+const FILLER = /^(?:you|the|a|i|it|and|uh+|um+|hm+|mm+|oh|ah|so|but|is|in|to|of|huh|thank)$/i;
+
+/** "ask" and "add", "rest" and "list": near enough to be the same word misheard. */
+function alike(x: string, y: string) {
+  if (Math.min(x.length, y.length) < 3) return false;
+  let row = Array.from({ length: y.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= x.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= y.length; j++) next[j] = Math.min(row[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1), row[j] + 1, next[j - 1] + 1);
+    row = next;
+  }
+  return 1 - row[y.length] / Math.max(x.length, y.length) > 0.3;
+}
+
+/** Cuts Miimii's line off the front, even where it was misheard or she was interrupted. */
+export function afterLine(heard: string, spoken: string) {
+  const raw = heard.trim().split(/\s+/);
+  const a = raw.map(norm);
+  const b = norm(spoken).split(" ");
+  // Best way to line up the start of what was heard with the start of her line.
+  let row = b.map((_, j) => -0.7 * (j + 1));
+  row.unshift(0);
+  let best = 0.8;
+  let cut = 0;
+  for (let i = 1; i <= a.length; i++) {
+    const next = [-0.7 * i];
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.max(row[j - 1] + (a[i - 1] === b[j - 1] ? 1 : alike(a[i - 1], b[j - 1]) ? -0.4 : -0.9), row[j] - 0.7, next[j - 1] - 0.7);
+      const score = next[j] + (j === b.length ? 1 : 0);
+      if (score > best && next[j] > 0) {
+        best = score;
+        cut = i;
+      }
+    }
+    row = next;
+  }
+  return raw.slice(cut).join(" ");
+}
+
+function afterEnding(heard: string, spoken: string) {
+  const end = norm(spoken).split(" ").slice(-2);
+  if (end.length < 2) return heard;
+  const raw = heard.trim().split(/\s+/);
+  for (let i = raw.length - 1; i > 0; i--) if (norm(raw[i - 1]) === end[0] && norm(raw[i]) === end[1]) return raw.slice(i + 1).join(" ");
+  return heard;
+}
+
+/** With gomii's own ears. Never closes by itself, however long the silence. */
+function ownConverse(o: Hears): Conversation {
+  let ears: ReturnType<typeof hearTalk> | null = null;
+  let isOpen = false;
+  let over = false;
+  let wait = 2600;
+  let line = "";
+  let before = "";
+  let lineEnd = 0;
+  let shown = "";
+  const phone = isPhone();
+
+  const clean = (text: string, began: number, ended: number, called: boolean) => {
+    const now = Date.now();
+    let t = text.replace(CALL, "");
+    // Her name came out as something else ("Hey Mindy"): drop it all the same.
+    if (called && t === text) t = t.split(/\s+/).length < 3 ? "" : t.replace(/^\W*(?:hey|hi|hay|hello|ey)\s+\S+\s*/i, "");
+    if (line && now - began < lineEnd + 400) {
+      const all = t;
+      t = afterLine(all, line);
+      if (t === all && before) t = afterLine(afterLine(all, before), line);
+      // Two of her lines run together: everything up to her last words is hers.
+      for (const l of [before, line]) t = afterEnding(t, l);
+      // Phones hear Miimii herself. A stray word from while she spoke is hers, misheard.
+      if (phone && now - ended < lineEnd + 400 && t.split(/\s+/).length < 2) t = "";
+    }
+    // A leftover word before a clear command.
+    t = t.trim().replace(/^\S+ (?=(?:add|edit|remove|delete|finish) (?:a |another )?task\b)/i, "");
+    // Breaths and clicks that came out as a tiny word.
+    return FILLER.test(t.trim()) ? "" : t.trim();
+  };
+  const start = async () => {
+    if (ears || over) return;
+    o.onState("opening");
+    if (!(await loadEar("talk"))) return over ? undefined : o.onBlocked("offline");
+    if (over || ears) return;
+    ears = hearTalk({
+      onOpen: () => {
+        isOpen = true;
+        o.onState("open");
+      },
+      onBlocked: () => {
+        isOpen = false;
+        o.onState("closed");
+        o.onBlocked("blocked");
+      },
+      onText: (final, texts, began, ended, called) => {
+        const t = Array.from(new Set(texts.map((x) => clean(x, began, ended, called)).filter((x) => x.length > 1)));
+        if (!final) {
+          if (t[0] && t[0] !== shown) o.onInterim((shown = t[0]));
+          return;
+        }
+        shown = "";
+        if (t.length) o.onHeard(t);
+      },
+    });
+    ears.pause(wait * 0.55);
+  };
+
+  return {
+    open: () => void start(),
+    flush: () => ears?.flush(),
+    speaking: (said, _ms) => {
+      if (said) {
+        before = Date.now() - lineEnd < 4000 || lineEnd === Infinity ? line : "";
+        line = said;
+        lineEnd = Infinity;
+        if (phone) expectWords({ line: said });
+      } else if (lineEnd === Infinity) lineEnd = Date.now();
+    },
+    pause: (ms) => {
+      wait = ms;
+      // The browser's pauses include the time it takes to think. This doesn't.
+      ears?.pause(ms * 0.55);
+    },
+    expect: expectWords,
+    isOpen: () => isOpen,
+    end: () => {
+      if (over) return;
+      over = true;
+      isOpen = false;
+      ears?.end();
+    },
+  };
+}
 
 /**
  * One long conversation. The microphone stays open across sentences, and while
  * Miimii talks, so you can answer, interrupt or say something new at any time.
  */
-export function converse(o: {
-  onState: (s: "opening" | "open" | "closed") => void;
-  onInterim: (text: string) => void;
-  /** A finished sentence: every reading the browser offers, best first. */
-  onHeard: (alternatives: string[]) => void;
-  onBlocked: (why: "blocked" | "offline") => void;
-}): Conversation {
+function browserConverse(o: Hears): Conversation {
   const phone = isPhone();
   let live: Session | null = null;
   let open = false;
@@ -367,6 +514,7 @@ export function converse(o: {
     pause: (ms) => {
       quiet = ms;
     },
+    expect: () => undefined,
     isOpen: () => open,
     end: () => {
       if (over) return;
@@ -423,8 +571,8 @@ export function listenOnce(o: { onInterim: (text: string) => void; onHeard: (alt
 // ------------------------------------------------------------- "Hey Miimii"
 // Listens for the name while gomii is open and on screen. Off until the player
 // turns it on. The microphone opens a few seconds after the app has loaded, and
-// silently. It steps aside during a conversation and comes back straight after.
-// The listening happens on the device (hey.ts); browsers that can't do that use
+// silently, and the same one carries on into the conversation and back.
+// The listening happens on the device (ear.ts); browsers that can't do that use
 // their own speech recognition instead.
 
 const WAKE_KEY = "gomii-wake";
@@ -475,7 +623,7 @@ export function setWakeEnabled(on: boolean) {
   }
 }
 
-const wanted = () => Boolean(engine() && wakeCb && wakeEnabled());
+const wanted = () => Boolean(speechSupported() && wakeCb && wakeEnabled());
 
 /** The only way the listener ever starts: one timer, so requests can't pile up. */
 function plan(ms: number) {
@@ -489,12 +637,22 @@ function plan(ms: number) {
 export function onWake(cb: (rest: string) => void) {
   wakeCb = cb;
   warmAt ||= Date.now() + WARM_UP;
+  // Anyone who talks to Miimii gets the better ears, fetched once the app has settled.
+  const fetchEars = setTimeout(() => {
+    const thrifty = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    let talked = false;
+    try {
+      talked = localStorage.getItem(TALKED) === "1";
+    } catch {
+      /* private mode */
+    }
+    if (!thrifty && (talked || wakeEnabled())) void loadEar("talk");
+  }, WARM_UP + 2000);
   const vis = () => {
     if (document.hidden) {
       stopWake();
       dropMic();
     } else {
-      tries = 0;
       plan(own ? 300 : 1200);
     }
   };
@@ -502,6 +660,7 @@ export function onWake(cb: (rest: string) => void) {
   plan(0);
   return () => {
     wakeCb = null;
+    clearTimeout(fetchEars);
     document.removeEventListener("visibilitychange", vis);
     stopWake();
     dropMic();
@@ -518,7 +677,6 @@ function holdWake() {
     held = false;
     holds--;
     if (holds || !wanted()) return;
-    tries = 0;
     // Without the on-device listener, phones chime on every opening, so there it rests.
     if (own === false && isPhone()) setEar("resting");
     else plan(own ? 300 : 1500);
@@ -536,7 +694,6 @@ function stopWake() {
 let own: boolean | null = null;
 /** Goes up whenever listening stops, so a start that was still under way gives up. */
 let round = 0;
-let tries = 0;
 
 /** Asking again could show the permission question after every conversation (some iPhones). */
 async function wouldAsk() {
@@ -549,50 +706,23 @@ async function runWake() {
   if (wake || holds > 0 || !wanted() || document.hidden) return;
   const mine = ++round;
   const gone = () => mine !== round;
-  own ??= await loadHey();
+  own ??= await loadEar("name");
   if (gone()) return;
-  if (!own) return runBrowserWake();
+  if (!own) return engine() ? runBrowserWake() : setEar("off");
 
-  await free; // the browser's recogniser may still be letting go
+  await Promise.race([free, sleep(2500)]); // the browser's recogniser may still be letting go
   if (gone()) return;
   if (asked && (await wouldAsk())) return gone() ? undefined : setEar("resting");
   asked = true;
-  // Without echo cancelling, phones keep their normal volume while listening.
-  const stream = await navigator.mediaDevices
-    .getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } })
-    .catch((e: Error) => e);
-  if (gone()) return stream instanceof Error ? undefined : stream.getTracks().forEach((t) => t.stop());
-  if (stream instanceof Error) {
-    if (stream.name === "NotAllowedError") return setWakeEnabled(false);
-    return again();
-  }
-  // One at a time: a conversation waits until this has let the microphone go.
+  // One at a time: the browser's recogniser waits until this has let the microphone go.
   let release: () => void = () => undefined;
   free = new Promise<void>((r) => (release = r));
-  let quit: () => void;
-  try {
-    quit = hearName(stream, {
-    onListening: () => {
-      tries = 0;
-      setEar("on");
-    },
-    onName: () => {
-      if (gone()) return;
-      stopWake();
-      wakeCb?.("");
-    },
-    onLost: () => {
-      setTimeout(release, 250);
-      if (gone()) return;
-      wake = null;
-      again();
-    },
-    });
-  } catch {
-    stream.getTracks().forEach((t) => t.stop());
-    release();
-    return again();
-  }
+  const quit = hearName({
+    onOn: () => setEar("on"),
+    // Keeps the microphone: the conversation carries straight on from here.
+    onName: () => wakeCb?.(""),
+    onBlocked: () => !gone() && setWakeEnabled(false),
+  });
   wake = {
     stop: () => {
       quit();
@@ -600,12 +730,6 @@ async function runWake() {
     },
   };
   dropMic();
-}
-
-/** Something else has the microphone, such as a call. Keeps trying, less and less often. */
-function again() {
-  setEar("warming");
-  plan(Math.min(30_000, 1500 * 2 ** tries++));
 }
 
 /** For browsers that can't run the on-device listener. */

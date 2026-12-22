@@ -249,3 +249,13 @@ If the download fails, run `npm run ai:setup` again. Until then the app fetches 
 - **"No" means no.** While Miimii asks how often, "no" or a new task drops the unfinished one and starts again. "No, I said..." replaces a task just added. Nothing is saved until you choose how often.
 - **Trackers** (`/track`): meals, workouts, and books with top lists for 12 genres from Open Library (built-in lists when that can't be reached). They appear on Today when eating, exercise or reading is among your interests or aims. Turn any on or off from You > Trackers. Entries live in the `logs` collection.
 - The listener uses openWakeWord's melspectrogram model and Google's speech_embedding model (both Apache-2.0) with ONNX Runtime Web (MIT). The part that knows the name (`name.bin`) was trained on synthetic voices.
+
+## v2.20: Miimii has her own ears
+
+- **Hears you properly.** Speech is now recognised by a model inside gomii (`public/ear`) instead of the browser. It's helped along by what makes sense at that moment: her commands, the answer to her question, your own tasks and ordinary words.
+- **Doesn't stop.** One microphone stays open for "Hey Miimii" and the whole conversation, through long silences. If a call or the phone takes it away, it's opened again by itself.
+- **All in one go.** "Hey Miimii, add a task to buy new shoes tomorrow" works without a pause.
+- **Private.** Once her ears have downloaded (about 95 MB, once, kept across updates), no speech leaves the device. Until then, and on devices too slow for it, the browser's speech recognition is used as before.
+- When changing any script in `public/ear`, raise the `?v=` numbers in `src/lib/ear.ts` and `public/ear/worker.js`.
+
+Models: NVIDIA parakeet-tdt_ctc-110m, CC-BY-4.0 (4-bit weights, shortened position table); Silero VAD, MIT; openWakeWord melspectrogram and Google speech_embedding, Apache-2.0. Word list from wordfreq, CC-BY-SA 4.0. Runtime: ONNX Runtime Web, MIT.

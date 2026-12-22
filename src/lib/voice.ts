@@ -65,7 +65,7 @@ function tidy(s: string) {
 }
 
 function sentence(s: string) {
-  const t = tidy(s);
+  const t = tidy(s).replace(/^to (?=\w)/i, "");
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
@@ -123,7 +123,7 @@ const FRONT: [RegExp, string][] = [
   [/^(?:a+d+[iey]+[dt]*[aeiu]s+|ad+[iy]e?[dt]?t?[aeiou]s|ad+ias|adi+ ?das|a ?di ?das|ada?dis|edi+das|eddie ?das|at ?ea?se? ?das|adderas|audi ?das)(?:'s|')?\b/i, "Add a task"],
   [new RegExp(`^(?:edit(?:ed|ing|s|or)?|edith|eddie?t?|eddy|credit|audit|at it|it it|added it|add it)(?: (?:a|an|the|my|to|uh|um))* ${TASKISH}\\b`, "i"), "Edit a task"],
   [new RegExp(`^(?:adds?|ads?|added|adding|adam|atom|add in|add on)(?: (?:a|an|the|my|to|in|uh|um|new|another|one))* ${TASKISH}\\b`, "i"), "Add a task"],
-  [new RegExp(`^(?:at|had|and|hat|odd|ed|out|i'd|had to|add to|that)(?: (?:a|an|the|new|another))+ (?:tasks?|tasked|tusks?|toss)\\b`, "i"), "Add a task"],
+  [new RegExp(`^(?:at|had|and|hat|odd|ed|out|i'd|had to|add to|that|not|need|head|headed|i add|i had)(?: (?:a|an|the|new|another))+ (?:tasks?|tasked|tusks?|toss)\\b`, "i"), "Add a task"],
   [/^(?:a|the|new|another|one|a new) tasks?\b/i, "Add a task"],
   [/^(?:add|had|at|ad) (?:it|this|that)(?: to)? (?:my |the )?(?:tasks?|list)\b/i, "Add a task"],
   [/^(?:edited|edith|edits|editing)\b(?= \w)/i, "Edit"],
@@ -132,6 +132,13 @@ const FRONT: [RegExp, string][] = [
 
 /** Fixes a command that was misheard at the start. Safe to run on half-finished speech. */
 export function fixFront(raw: string): string {
+  return frontOnly(raw)
+    // Sound-alikes: "by bread", "add a task called the dentist".
+    .replace(/^((?:(?:no|i said|i meant|add|add a task|to|hey miimii)[\s,]+)*)by(?= \w)/i, (_, lead: string) => `${lead}${lead ? "buy" : "Buy"}`)
+    .replace(/^(add a task )called(?= (?:the|my|mum|mom|dad|grandma|grandpa|back)\b)/i, "$1call");
+}
+
+function frontOnly(raw: string): string {
   const hello = raw.match(HELLO)?.[0] ?? "";
   // "At" and "and" can be part of the greeting pattern, so look at the bare text first.
   for (const start of hello ? ["", hello] : [""]) {
@@ -142,7 +149,7 @@ export function fixFront(raw: string): string {
       if (put !== "Add a task") return fixed;
       // Said twice, or "Adidas, no, add a task": keep one.
       const more = fixed.slice(put.length).replace(/^[\s,.!]+/, "");
-      const again: string = more ? fixFront(more) : "";
+      const again: string = more ? frontOnly(more) : "";
       return /^add a task\b/i.test(again) ? again : fixed;
     }
   }

@@ -1175,3 +1175,4 @@
   .book { scroll-snap-align: center; }
   .reading-page .input { width: 62px; padding-inline: 8px; }
 }
+.vs-load { color: var(--ink-2); font-size: 12.5px; margin-top: 6px; }
