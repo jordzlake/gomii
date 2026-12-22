@@ -10,7 +10,7 @@ import { audioContext, soundEnabled } from "./sound";
 export type { LineId };
 
 const KEY = "gomii-voice";
-const FILE = "/voice/miimii.mp3?v=1";
+const FILE = "/voice/miimii.mp3?v=2";
 
 export function voiceOn() {
   try {

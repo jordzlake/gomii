@@ -241,3 +241,11 @@ If the download fails, run `npm run ai:setup` again. Until then the app fetches 
 - **Voice**: 40 recorded lines in `public/voice/miimii.mp3` (Kokoro-82M, Apache 2.0), indexed by `data/miimiiLines.ts`. It says fixed lines; task names appear on screen.
 - **Screen stays on** while Miimii is listening (`useAwake.ts`). After a quiet minute the microphone and screen can rest.
 - **Your tasks**: daily ones are diamond cards; weekly, monthly, yearly and one-offs are lists.
+
+## v2.19: "Hey Miimii" every time, clearer commands, trackers
+
+- **"Hey Miimii" works again and again.** The name is now recognised on the device itself (`public/hey`), so the microphone opens silently and listening resumes after every conversation. Say it, wait for the chirp, then speak. Sound is never sent anywhere until the chirp. Browsers that can't run it fall back to the old way.
+- **Commands.** "Add", "Add a task", "Edit", "Edit a task", "Remove" and "Done" work on their own; Miimii then asks for the rest. Misheard starts such as "Adidas" are read as "Add a task".
+- **"No" means no.** While Miimii asks how often, "no" or a new task drops the unfinished one and starts again. "No, I said..." replaces a task just added. Nothing is saved until you choose how often.
+- **Trackers** (`/track`): meals, workouts, and books with top lists for 12 genres from Open Library (built-in lists when that can't be reached). They appear on Today when eating, exercise or reading is among your interests or aims. Turn any on or off from You > Trackers. Entries live in the `logs` collection.
+- The listener uses openWakeWord's melspectrogram model and Google's speech_embedding model (both Apache-2.0) with ONNX Runtime Web (MIT). The part that knows the name (`name.bin`) was trained on synthetic voices.

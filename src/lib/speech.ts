@@ -8,6 +8,7 @@
 //   - phones chime whenever it opens, so there it reopens only after you have
 //     actually said something, or tapped.
 
+import { hearName, loadHey } from "./hey";
 import { afterWake } from "./voice";
 
 type Alt = { transcript: string; confidence: number };
@@ -97,7 +98,8 @@ function session(h: {
 
   (async () => {
     const Rec = engine();
-    const [, onThisDevice] = await Promise.all([before, Rec ? onDevice(Rec) : false]);
+    // Never wait for long: talking to Miimii matters more than a tidy handover.
+    const [, onThisDevice] = await Promise.all([Promise.race([before, sleep(2500)]), Rec ? onDevice(Rec) : false]);
     if (stopped || !Rec) return release();
     const r = new Rec();
     const from = Date.now();
@@ -420,8 +422,10 @@ export function listenOnce(o: { onInterim: (text: string) => void; onHeard: (alt
 
 // ------------------------------------------------------------- "Hey Miimii"
 // Listens for the name while gomii is open and on screen. Off until the player
-// turns it on. The microphone opens once, a few seconds after the app has
-// loaded, and stays open. It steps aside during a conversation.
+// turns it on. The microphone opens a few seconds after the app has loaded, and
+// silently. It steps aside during a conversation and comes back straight after.
+// The listening happens on the device (hey.ts); browsers that can't do that use
+// their own speech recognition instead.
 
 const WAKE_KEY = "gomii-wake";
 /** Time for the app to load and settle before the microphone opens. */
@@ -489,7 +493,10 @@ export function onWake(cb: (rest: string) => void) {
     if (document.hidden) {
       stopWake();
       dropMic();
-    } else plan(1200);
+    } else {
+      tries = 0;
+      plan(own ? 300 : 1200);
+    }
   };
   document.addEventListener("visibilitychange", vis);
   plan(0);
@@ -511,19 +518,98 @@ function holdWake() {
     held = false;
     holds--;
     if (holds || !wanted()) return;
-    // Phones chime on every opening, so there it rests until the app is next opened.
-    if (isPhone()) setEar("resting");
-    else plan(1500);
+    tries = 0;
+    // Without the on-device listener, phones chime on every opening, so there it rests.
+    if (own === false && isPhone()) setEar("resting");
+    else plan(own ? 300 : 1500);
   };
 }
 
 function stopWake() {
   clearTimeout(timer);
+  round++;
   wake?.stop();
   wake = null;
 }
 
-function runWake() {
+/** Whether this device can hear the name by itself. Null until that's been tried. */
+let own: boolean | null = null;
+/** Goes up whenever listening stops, so a start that was still under way gives up. */
+let round = 0;
+let tries = 0;
+
+/** Asking again could show the permission question after every conversation (some iPhones). */
+async function wouldAsk() {
+  const p = await navigator.permissions?.query({ name: "microphone" as PermissionName }).catch(() => null);
+  return p?.state === "prompt";
+}
+let asked = false;
+
+async function runWake() {
+  if (wake || holds > 0 || !wanted() || document.hidden) return;
+  const mine = ++round;
+  const gone = () => mine !== round;
+  own ??= await loadHey();
+  if (gone()) return;
+  if (!own) return runBrowserWake();
+
+  await free; // the browser's recogniser may still be letting go
+  if (gone()) return;
+  if (asked && (await wouldAsk())) return gone() ? undefined : setEar("resting");
+  asked = true;
+  // Without echo cancelling, phones keep their normal volume while listening.
+  const stream = await navigator.mediaDevices
+    .getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } })
+    .catch((e: Error) => e);
+  if (gone()) return stream instanceof Error ? undefined : stream.getTracks().forEach((t) => t.stop());
+  if (stream instanceof Error) {
+    if (stream.name === "NotAllowedError") return setWakeEnabled(false);
+    return again();
+  }
+  // One at a time: a conversation waits until this has let the microphone go.
+  let release: () => void = () => undefined;
+  free = new Promise<void>((r) => (release = r));
+  let quit: () => void;
+  try {
+    quit = hearName(stream, {
+    onListening: () => {
+      tries = 0;
+      setEar("on");
+    },
+    onName: () => {
+      if (gone()) return;
+      stopWake();
+      wakeCb?.("");
+    },
+    onLost: () => {
+      setTimeout(release, 250);
+      if (gone()) return;
+      wake = null;
+      again();
+    },
+    });
+  } catch {
+    stream.getTracks().forEach((t) => t.stop());
+    release();
+    return again();
+  }
+  wake = {
+    stop: () => {
+      quit();
+      setTimeout(release, 250);
+    },
+  };
+  dropMic();
+}
+
+/** Something else has the microphone, such as a call. Keeps trying, less and less often. */
+function again() {
+  setEar("warming");
+  plan(Math.min(30_000, 1500 * 2 ** tries++));
+}
+
+/** For browsers that can't run the on-device listener. */
+function runBrowserWake() {
   if (wake || holds > 0 || !wanted() || document.hidden) return;
   let settle: ReturnType<typeof setTimeout> | undefined;
 
@@ -555,7 +641,7 @@ function runWake() {
       if (isPhone() && lived < 30_000) return setEar("resting");
       // A listener that dies straight away waits longer each time.
       gap = lived > 5000 ? 1000 : Math.min(60_000, gap * 3);
-      timer = setTimeout(runWake, gap);
+      plan(gap);
     },
   });
   wake = mine;

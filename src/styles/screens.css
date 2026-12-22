@@ -1120,3 +1120,58 @@
   background: var(--paper);
   border-top: 1px solid var(--line);
 }
+
+/* ---------------------------------------------------------------- Trackers */
+.track-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
+.track-tile { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--paper); border: 1px solid var(--line); transition: border-color 0.2s; }
+.track-tile:hover { border-color: var(--line-2); }
+.track-tile span:last-child { min-width: 0; }
+.track-tile b, .track-line b, .book b, .reading b { display: block; font-size: 15px; line-height: 1.3; }
+.track-tile small, .track-line small, .book small, .reading small { display: block; font-size: 13px; color: var(--ink-2); }
+.track-tile small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track-top { margin: 10px 0 14px; flex-wrap: nowrap; }
+.track-top p { margin: 0; font-size: 14.5px; }
+.track-top .btn { flex: none; }
+.track-four { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.track-four .toggle { padding-inline: 4px; font-size: 13px; }
+.track-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.track-tag { display: inline-flex; align-items: center; gap: 6px; width: auto; padding: 8px 12px; font-size: 13.5px; }
+.track-tally { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 16px; font-size: 13.5px; color: var(--ink-2); }
+.track-tally span { display: inline-flex; align-items: center; gap: 6px; }
+.track-tally b { color: var(--ink); }
+.track-line { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 10px 12px; background: var(--paper); border: 1px solid var(--line); }
+.track-line > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+.stack { display: grid; gap: 6px; }
+.week, .bars { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 12px; color: var(--ink-2); }
+.week span { display: grid; justify-items: center; gap: 12px; padding-top: 6px; }
+.week-dia { width: 24px; height: 24px; transform: rotate(45deg); display: grid; place-items: center; border: 1.5px solid var(--line-2); }
+.week-dia b { transform: rotate(-45deg); font-style: normal; font-size: 12px; }
+.week-dia--on { background: var(--good); border-color: var(--good); color: #fff; }
+.bars { align-items: end; min-height: 136px; }
+.bars span { display: grid; justify-items: center; gap: 5px; }
+.bars i { width: min(26px, 62%); background: var(--line-2); }
+.bars i.on { background: var(--normal); }
+.bars em { font-style: normal; font-weight: 700; color: var(--ink); }
+.move { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 10px; border: 1px solid var(--line); margin-bottom: 8px; }
+.move-nums { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.move-nums label { font-size: 12.5px; color: var(--ink-2); display: grid; gap: 3px; }
+.move small { grid-column: 1 / -1; }
+.book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 18px 12px; }
+.book { display: grid; grid-template-rows: auto auto auto 1fr; gap: 4px; min-width: 0; }
+.book .shelf-cover { margin-bottom: 4px; }
+.book-acts { display: flex; gap: 6px; align-self: end; margin-top: 6px; }
+.book-acts .btn { flex: 1; padding-inline: 6px; }
+.book-state { align-self: end; margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--good); }
+.reading { display: grid; grid-template-columns: 84px 1fr; gap: 14px; }
+.reading-bar { height: 6px; margin: 10px 0; background: var(--line); }
+.reading-bar i { display: block; height: 100%; background: var(--special); transition: width 0.5s; }
+.reading-page { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.reading-page label { display: inline-flex; align-items: center; gap: 6px; }
+.reading-page .input { width: 76px; padding-block: 8px; }
+.stars button { padding: 8px 3px; font-size: 18px; color: var(--ink); opacity: 0.22; }
+.stars button[aria-pressed="true"] { color: var(--normal); opacity: 1; }
+@media (max-width: 640px) {
+  .book-grid { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 138px; overflow-x: auto; margin-inline: calc(var(--gutter, 18px) * -1); padding: 0 var(--gutter, 18px) 10px; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .book { scroll-snap-align: center; }
+  .reading-page .input { width: 62px; padding-inline: 8px; }
+}

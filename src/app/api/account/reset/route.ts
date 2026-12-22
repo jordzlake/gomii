@@ -37,6 +37,7 @@ export async function POST(req: Request) {
   const ids = mine.map((c) => c._id.toString());
 
   await Promise.all([
+    db.collection("logs").deleteMany({ userId }),
     db.collection("completions").deleteMany({ userId }),
     db.collection("goals").deleteMany({ userId }),
     db.collection("categories").deleteMany({ userId }),
@@ -56,6 +57,7 @@ export async function POST(req: Request) {
           cheersReceived: 0,
           draw: null,
           profile: null,
+          trackers: {},
           notified: {},
         },
       }

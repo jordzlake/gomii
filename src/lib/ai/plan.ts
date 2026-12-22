@@ -34,7 +34,9 @@ export type PlannedTask = {
 };
 
 export const INTERESTS: { id: string; label: string; icon: IconName; categories: string[]; words: string }[] = [
-  { id: "fitness", label: "Getting fit", icon: "dumbbell", categories: ["Fitness"], words: "workout exercise" },
+  { id: "fitness", label: "Working out", icon: "dumbbell", categories: ["Fitness"], words: "workout exercise" },
+  { id: "eating", label: "Eating well", icon: "salad", categories: ["Wellbeing", "Kitchen"], words: "eat healthy vegetables water" },
+  { id: "reading", label: "Reading", icon: "books", categories: ["Books", "Learning"], words: "read book" },
   { id: "food", label: "Cooking", icon: "cooking", categories: ["Kitchen"], words: "cook meal recipe" },
   { id: "learning", label: "Learning things", icon: "brain", categories: ["Learning", "Books"], words: "learn read" },
   { id: "creative", label: "Making things", icon: "palette", categories: ["Creative"], words: "draw write music" },

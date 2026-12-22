@@ -11,6 +11,9 @@ import TopBar from "@/components/TopBar";
 import Hero from "@/components/Hero";
 import DrawDeck from "@/components/DrawDeck";
 import Suggestions from "@/components/Suggestions";
+import TrackerStrip from "@/components/TrackerStrip";
+import { logsFor } from "@/lib/logs";
+import { trackersFor } from "@/lib/trackers";
 import RoutineGroups from "@/components/RoutineGroups";
 import Emoji from "@/components/Emoji";
 import Diamond from "@/components/Diamond";
@@ -64,6 +67,8 @@ export default async function TodayPage() {
   const routines = decorate(custom, user.level, last, hidden).filter((t) => !t.hidden && (t.repeat !== "once" || t.available));
   const categories = Array.from(new Set([...mine.map((c) => c.name), ...PRESET_CATEGORIES, "Custom"]));
   const avatar = getAvatar(user.avatarId);
+  const trackers = trackersFor(user.profile, user.trackers);
+  const logs = await logsFor(user.id, trackers, 8);
   const freeLeft = Math.max(0, FREE_SWAPS - draw.swaps);
 
   return (
@@ -112,6 +117,8 @@ export default async function TodayPage() {
         bonusClaimed={draw.bonus}
         bonusXp={DECK_BONUS.xp}
       />
+
+      {trackers.length > 0 && <TrackerStrip kinds={trackers} logs={logs} />}
 
       <Suggestions categories={categories} />
 

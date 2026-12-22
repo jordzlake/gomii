@@ -87,8 +87,28 @@ export const LINES = {
   wakeOn: [
     ["Now just say “Hey Miimii”, any time!", 71.069, 2.097],
   ],
+  whatTask: [
+    ["Okay! What's the task?", 73.456, 1.357],
+    ["Sure! What should I add?", 75.103, 1.177],
+  ],
+  scrap: [
+    ["Okay, scrap that. What's the task?", 76.57, 2.24],
+    ["No problem, I'll forget it. What should I add?", 79.1, 2.647],
+  ],
+  whichEdit: [
+    ["Okay! Which one should I change?", 82.037, 1.765],
+  ],
+  whichRemove: [
+    ["Okay! Which one should I remove?", 84.092, 1.742],
+  ],
+  whichDone: [
+    ["Yay! Which one did you finish?", 86.124, 1.674],
+  ],
+  whatChange: [
+    ["Got it! What should I change?", 88.088, 1.532],
+  ],
   hello: [
-    ["Hi! I'm Miimii!", 73.456, 1.065],
+    ["Hi! I'm Miimii!", 89.91, 1.06],
   ],
 } satisfies Record<string, [string, number, number][]>;
 

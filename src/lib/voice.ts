@@ -21,6 +21,8 @@ export type Heard =
   | { kind: "change"; what: string; to: Change; whole: string }
   /** "Edit the laundry": what to change wasn't said. */
   | { kind: "edit"; what: string; whole: string }
+  /** A command with nothing after it: ask for the rest. */
+  | { kind: "start"; what: "add" | "edit" | "remove" | "done" }
   | { kind: "nothing" };
 
 const DAY = "(?:mon|tues|wednes|thurs|fri|satur|sun)day";
@@ -113,11 +115,68 @@ const DONE_MAYBE = /^(?:check|tick|mark|complete|finish)\s+(.+)$/i;
 const DONE_PAST = /^i(?:'ve| have)?\s+(?:just |already |finally )?(?!want|need|like|love|have|should|must|will|can|am|plan|gotta|got to|wanna|would|think|don't|do\b)(\w+.*)$/i;
 
 /** Reads one utterance. */
+// Speech recognition loves turning "Add a task" into "Adidas". What people say to
+// Miimii nearly always starts with a command, so look-alikes at the front are
+// read as the command. The same words later in a sentence are left alone.
+const TASKISH = "(?:tasks?|tasked|tests?|tusks?|tax|taxes|toss|tossed|dusk|flask|tas|tass|tosk)";
+const FRONT: [RegExp, string][] = [
+  [/^(?:a+d+[iey]+[dt]*[aeiu]s+|ad+[iy]e?[dt]?t?[aeiou]s|ad+ias|adi+ ?das|a ?di ?das|ada?dis|edi+das|eddie ?das|at ?ea?se? ?das|adderas|audi ?das)(?:'s|')?\b/i, "Add a task"],
+  [new RegExp(`^(?:edit(?:ed|ing|s|or)?|edith|eddie?t?|eddy|credit|audit|at it|it it|added it|add it)(?: (?:a|an|the|my|to|uh|um))* ${TASKISH}\\b`, "i"), "Edit a task"],
+  [new RegExp(`^(?:adds?|ads?|added|adding|adam|atom|add in|add on)(?: (?:a|an|the|my|to|in|uh|um|new|another|one))* ${TASKISH}\\b`, "i"), "Add a task"],
+  [new RegExp(`^(?:at|had|and|hat|odd|ed|out|i'd|had to|add to|that)(?: (?:a|an|the|new|another))+ (?:tasks?|tasked|tusks?|toss)\\b`, "i"), "Add a task"],
+  [/^(?:a|the|new|another|one|a new) tasks?\b/i, "Add a task"],
+  [/^(?:add|had|at|ad) (?:it|this|that)(?: to)? (?:my |the )?(?:tasks?|list)\b/i, "Add a task"],
+  [/^(?:edited|edith|edits|editing)\b(?= \w)/i, "Edit"],
+  [/^(?:ad|adds|ads|adding)\b(?= \w)/i, "Add"],
+];
+
+/** Fixes a command that was misheard at the start. Safe to run on half-finished speech. */
+export function fixFront(raw: string): string {
+  const hello = raw.match(HELLO)?.[0] ?? "";
+  // "At" and "and" can be part of the greeting pattern, so look at the bare text first.
+  for (const start of hello ? ["", hello] : [""]) {
+    const rest = raw.slice(start.length);
+    for (const [re, put] of FRONT) {
+      if (!re.test(rest)) continue;
+      const fixed = rest.replace(re, put);
+      if (put !== "Add a task") return fixed;
+      // Said twice, or "Adidas, no, add a task": keep one.
+      const more = fixed.slice(put.length).replace(/^[\s,.!]+/, "");
+      const again: string = more ? fixFront(more) : "";
+      return /^add a task\b/i.test(again) ? again : fixed;
+    }
+  }
+  return raw;
+}
+
+/**
+ * "No", "no, I said call mum", "that's wrong": the unfinished thing is wrong.
+ * Returns what they meant instead ("" when they didn't say), or null.
+ */
+export function readCorrection(raw: string): string | null {
+  const t = tidy(raw.replace(/[“”"]/g, ""));
+  const m =
+    t.match(/^(?:oh |um |uh )?(?:no+|nope|nah|wrong|not that(?: one)?|scratch that|scrap (?:that|it)|forget (?:that|it)|delete (?:that|it)|remove (?:that|it)|start (?:over|again)|(?:that's|that is|it's) (?:wrong|not (?:it|right|what i said|that)))\b[\s,.!]*(?:no+\b[\s,.!]*)*(?:(?:that's|that is|it's) (?:wrong|not (?:it|right|what i said|that))\b[\s,.!]*)?(?:not \w+[\s,.!]+)?(?:(?:i (?:said|meant|mean|wanted?)(?: to)?|it's|it should be|it was|actually|instead|rather)\b[\s,.!]*)?(.*)$/i) ??
+    t.match(/^(?:actually[, ]+)?i (?:said|meant|mean)\b[\s,.!]*(.+)$/i);
+  if (!m) return null;
+  const rest = tidy(m[1] ?? "");
+  return /^(?:thanks?|thank you|please|sorry|that|it|one|way)$/i.test(rest) ? "" : rest;
+}
+
 /** `literal` skips "remove" and "change", for when they turned out to be part of a task. */
 export function understand(raw: string, literal = false): Heard {
-  let text = tidy(raw.replace(/[“”"]/g, "").replace(HELLO, ""));
+  let text = tidy(fixFront(raw.replace(/[“”"]/g, "")).replace(HELLO, ""));
+  text = tidy(fixFront(text));
   for (let i = 0; i < 2; i++) text = tidy(text.replace(THANKS, ""));
-  if (text.length < 2 || /^(?:add|new|create|make|do|done|check|finish)(?: (?:a |an )?(?:new )?task)?$/i.test(text)) return { kind: "nothing" };
+  // The bare commands: "Add a task", "Edit", "Remove a task".
+  const bare = text.match(/^(add|new|create|make|edit|change|update|rename|remove|delete|check off|tick off|complete|finish|done)(?: (?:a|an|another|one|my|the))?(?: new)?(?: (?:tasks?|one|reminder|habit))?$/i);
+  if (bare) {
+    const v = bare[1].toLowerCase();
+    return { kind: "start", what: /^(?:add|new|create|make)$/.test(v) ? "add" : /^(?:edit|change|update|rename)$/.test(v) ? "edit" : /^(?:remove|delete)$/.test(v) ? "remove" : "done" };
+  }
+  // "Edit a task, guitar, to weekly" is "edit guitar to weekly".
+  text = tidy(text.replace(/^(edit|change|update|rename|remove|delete|check off|tick off|complete|finish) (?:a|the|my) (?:tasks?|habit|reminder)\b[\s,:]*(?:called |named |to |for )?/i, "$1 "));
+  if (text.length < 2) return { kind: "nothing" };
   if (/^(?:cancel|never ?mind|stop|forget (?:it|that)|close|quit|exit|nothing(?: else)?|go away|no|nope|nah|no thanks?|no thank you|(?:good ?)?bye(?: bye)?|see you|that's (?:all|it|everything)|that is (?:all|it)|i'm (?:done|good|finished)|we're done|all done)$/i.test(text)) return { kind: "cancel" };
   if (/^(?:undo|undo that|remove that|delete that|take that back)$/i.test(text)) return { kind: "undo" };
   if (/\b(?:make|build|create|generate|give|plan|suggest)\b.*\b(?:me|my|new)\b.*\b(?:list|plan|tasks|routine for me|ideas)\b|^(?:suggest|recommend) (?:some )?(?:tasks|something)/i.test(text)) return { kind: "plan" };
@@ -136,6 +195,11 @@ export function understand(raw: string, literal = false): Heard {
       if (c) return { kind: "change", what: tidy(to[1]), to: c, whole: text };
     }
     const edit = text.match(new RegExp(`^(?:edit|change|update|rename|modify|fix)\\s+${what}$`, "i"));
+    if (edit) {
+      // "Edit reading every day" says both which one and what to change.
+      const t = takeRepeat(edit[1]);
+      if (t.repeat && t.rest.length > 1 && !ONCE_KEEP.test(edit[1])) return { kind: "change", what: t.rest.replace(/ (?:on \w+days|in the \w+|at night|at the weekend)$/i, ""), to: { repeat: t.repeat }, whole: text };
+    }
     if (edit) return { kind: "edit", what: tidy(edit[1]), whole: text };
   }
 
@@ -186,7 +250,7 @@ export function readRepeat(raw: string): Repeat | null {
   if (new RegExp(`\\bweeks?\\b|\\b${DAY}s?\\b`).test(t)) return "weekly";
   if (/\bmonths?\b/.test(t)) return "monthly";
   if (/\byears?\b/.test(t)) return "yearly";
-  if (/\b(?:once|one|1|never|no|nope|not|doesn't|don't|single|time)\b/.test(t)) return "once";
+  if (/\b(?:once|one|1|never|doesn't repeat|single|time)\b/.test(t)) return "once";
   return null;
 }
 
@@ -194,7 +258,7 @@ const SMALL_TALK = new Set(
   "like maybe let's lets let us say do it that this i i'd i'm think should be would want to just about probably make for please the a an on at once twice time times try every each and um uh yeah yes no nope number is was we can could will with of or so in few couple other second third one two three four five six seven eight nine ten day days week weeks weekend weekends month months year years daily weekly monthly yearly morning mornings evening evenings night nights afternoon afternoons weekday weekdays monday tuesday wednesday thursday friday saturday sunday mondays tuesdays wednesdays thursdays fridays saturdays sundays only single never repeat repeating repeats hmm oh okay ok sure me my hourly hour hours fortnightly annually nightly".split(" ")
 );
 
-export type Answer = { kind: "often"; repeat: Repeat } | { kind: "you" } | { kind: "other" } | { kind: "unclear" };
+export type Answer = { kind: "often"; repeat: Repeat } | { kind: "you" } | { kind: "no"; instead: string } | { kind: "other" } | { kind: "unclear" };
 
 /**
  * What someone said after "how often?". It might be the answer, "you choose",
@@ -202,9 +266,15 @@ export type Answer = { kind: "often"; repeat: Repeat } | { kind: "you" } | { kin
  */
 export function readAnswer(raw: string): Answer {
   const t = raw.toLowerCase().trim();
+  // "No, every week" answers the question; "no" or "no, call mum" throws the task away.
+  const c = readCorrection(raw);
+  if (c !== null) {
+    if (c && readAnswer(c).kind === "often") return readAnswer(c);
+    return { kind: "no", instead: c };
+  }
   const h = understand(raw);
   if (h.kind === "change" && h.to.repeat && !h.to.title && /^(?:it|that|this)$/i.test(h.what)) return { kind: "often", repeat: h.to.repeat };
-  if (h.kind === "cancel" && !/^(?:no|nope|nah)$/i.test(t)) return { kind: "other" };
+  if (h.kind === "cancel" || h.kind === "start") return { kind: "other" };
   if (["undo", "list", "plan", "remove", "edit"].includes(h.kind)) return { kind: "other" };
   if (/\b(?:you (?:pick|choose|decide)|don't (?:know|mind|care)|not sure|no idea|whatever|whenever|up to you|surprise me)\b/.test(t)) return { kind: "you" };
   const left = t.replace(/[^a-z0-9' ]/g, " ").split(/\s+/).filter((w) => w && !SMALL_TALK.has(w) && !/^\d+x?$/.test(w));

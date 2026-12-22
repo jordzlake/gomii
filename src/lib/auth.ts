@@ -34,6 +34,8 @@ export type UserDoc = {
   tz?: string;
   /** Last local day each reminder slot was sent, e.g. { morning: "2026-12-21" }. */
   notified?: Record<string, string>;
+  /** Trackers switched on or off by hand; otherwise the profile decides. */
+  trackers?: Partial<Record<"meals" | "workouts" | "books", boolean>>;
   /** What the player told Miimii about themselves. */
   profile?: Profile | null;
   createdAt: Date;

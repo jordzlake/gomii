@@ -8,7 +8,7 @@ import Portal from "./Portal";
 import WispSprite, { type WispMood } from "./WispSprite";
 import { allocate, startAi, type Allocation } from "@/lib/ai/client";
 import { familiar } from "@/lib/ai/lexical";
-import { matchTasks, readAnswer, readYesNo, understand, type Change, type Match } from "@/lib/voice";
+import { fixFront, matchTasks, readAnswer, readChange, readCorrection, readYesNo, understand, type Change, type Match } from "@/lib/voice";
 import { converse, setWakeEnabled, speechSupported, wakeEnabled, type Conversation } from "@/lib/speech";
 import { hush, pickLine, speak, type LineId } from "@/lib/speak";
 import { useAwake } from "./useAwake";
@@ -29,6 +29,12 @@ type Option = { label: string; run: () => void | Promise<void> };
 type Stage =
   | { k: "ready" }
   | { k: "repeat"; draft: Draft }
+  /** "Add a task", with the task still to come. */
+  | { k: "title" }
+  /** "Edit", "Remove" or "Done", with the task still to come. */
+  | { k: "pick"; to: "edit" | "remove" | "done" }
+  /** Which task is settled; what to change is not. */
+  | { k: "change"; task: ClientTask }
   /** A yes-or-no question. */
   | { k: "yesno"; yes: () => void | Promise<void>; no: () => void | Promise<void> };
 
@@ -69,6 +75,7 @@ export default function VoiceScreen({
   const queue = useRef<Promise<void>>(Promise.resolve());
   const lastSaid = useRef(Date.now());
   const asked = useRef(0);
+  const justAdded = useRef(0);
   const alive = useRef(true);
   const turn = useRef(0);
   const board = useRef<Promise<ClientTask[]> | null>(null);
@@ -153,8 +160,9 @@ export default function VoiceScreen({
         asked.current = 0; // they're answering
         interrupt();
         setMood("listen");
-        if (stage.current.k === "ready") setWords(t);
-        else setLine(`“${t}”`);
+        const nice = fixFront(t);
+        if (stage.current.k === "ready" || stage.current.k === "title") setWords(nice);
+        else setLine(`“${nice}”`);
       },
       onHeard: (alts) => take(alts),
       onBlocked: (why) => {
@@ -192,33 +200,90 @@ export default function VoiceScreen({
     setMood("think");
     setOptions([]);
 
+    const heard = alts[0];
+
     if (s.k === "yesno") {
-      const y = readYesNo(alts[0]);
+      const y = readYesNo(heard);
       stage.current = { k: "ready" };
       if (y !== null) return y ? s.yes() : s.no();
     }
+
     if (s.k === "repeat") {
       const all = alts.map(readAnswer);
-      const a = all[0].kind === "other" ? all[0] : all.find((x) => x.kind === "often") ?? all[0];
+      const a = all[0].kind === "other" || all[0].kind === "no" ? all[0] : all.find((x) => x.kind === "often") ?? all[0];
       if (a.kind === "often") return save(s.draft, a.repeat);
-      if (a.kind === "you") return save(s.draft, s.draft.alloc.repeat, "guessed");
-      if (a.kind === "unclear") return unsure(s.draft);
-      // Moved on without answering. "Never mind" drops the task; anything else keeps it.
+      if (a.kind === "you") return save(s.draft, s.draft.alloc.repeat, true);
+      if (a.kind === "unclear") {
+        if (misses.current++ < 1) return say("oftenAgain", { act: "peek", keepWords: true, options: often_(s.draft) });
+        // Said twice and it's still not a rhythm: they're naming another task.
+      }
+      // "No", or a different task: the unfinished one is thrown away, never saved.
       stage.current = { k: "ready" };
-      const n = understand(alts[0]).kind;
-      if (n === "cancel" || n === "undo") return say("okay", { act: "nod" });
-      await save(s.draft, s.draft.alloc.repeat, "quietly");
+      misses.current = 0;
+      if (a.kind === "no") return a.instead ? begin(a.instead) : fresh();
+      if (understand(heard).kind === "cancel") return say("okay", { act: "nod" });
+    }
+
+    if (s.k === "title") {
+      const h = understand(heard);
+      stage.current = { k: "ready" };
+      const c = readCorrection(heard);
+      if (c !== null || h.kind === "cancel") return c ? begin(c) : say("okay", { act: "nod" });
+      // Everything else said here is the task, even "finish my report".
+      if (["add", "done", "nothing"].includes(h.kind)) {
+        const t = understand(heard, true);
+        if (t.kind === "nothing") return fresh("again");
+        return t.kind === "add" ? begin(t.title, t.repeat) : begin(heard);
+      }
+    }
+
+    if (s.k === "pick") {
+      const c = readCorrection(heard);
+      stage.current = { k: "ready" };
+      if (c === "" || understand(heard).kind === "cancel") return say("okay", { act: "nod" });
+      const m = find(c || heard, await load());
+      if (m) return s.to === "edit" ? askChange(m.task) : s.to === "remove" ? drop(m.task) : finish(m.task);
+      const h = understand(heard);
+      // Not a name on the list. A whole new command is fine; otherwise ask once more.
+      if (h.kind === "nothing" || (h.kind === "add" && h.bare) || h.kind === "done") return pick(s.to, "whichOne");
+    }
+
+    if (s.k === "change") {
+      const c = readCorrection(heard);
+      const h = understand(heard);
+      stage.current = { k: "ready" };
+      if (c === "" || h.kind === "cancel") return say("okay", { act: "nod" });
+      if (h.kind === "change" && /^(?:it|that|this|the name|name)$/i.test(h.what)) return change(s.task, h.to);
+      if (h.kind === "remove" && /^(?:it|that|this)$/i.test(h.what)) return drop(s.task);
+      if (h.kind === "add" && h.bare === false && /^(?:add|new|remind)\b/i.test(fixFront(heard))) return begin(h.title, h.repeat);
+      const to = readChange((c || heard).replace(/^(?:to|make it|change it to|call it|rename it(?: to)?|it's|should be)\s+/i, ""));
+      return to ? change(s.task, to) : askChange(s.task);
     }
 
     const tasks = await load();
     if (!alive.current) return;
     const text = best(alts, tasks);
-    if (stage.current.k === "ready") setWords(text);
+    if (stage.current.k === "ready") setWords(fixFront(text));
+
+    // Right after adding something: "no, I said…" or "that's wrong" replaces it.
+    if (justAdded.current && Date.now() - justAdded.current < 25_000) {
+      const c = readCorrection(text);
+      if (c !== null && (c || /wrong|not|scratch|scrap|start/i.test(text))) {
+        justAdded.current = 0;
+        await undo.current?.();
+        undo.current = null;
+        changed();
+        await load(true);
+        return c ? begin(c) : fresh();
+      }
+    }
     const h = understand(text);
 
     switch (h.kind) {
       case "cancel":
         return say("bye", { act: "wave", then: "close" });
+      case "start":
+        return h.what === "add" ? fresh("whatTask") : pick(h.what);
       case "undo":
         return takeBack();
       case "plan":
@@ -249,10 +314,7 @@ export default function VoiceScreen({
       }
       case "edit": {
         const m = find(h.what, tasks);
-        if (!m) return begin(h.whole);
-        onClose();
-        onEdit(m.task);
-        return;
+        return m ? askChange(m.task) : pick("edit", "whichOne");
       }
       case "done": {
         const all = matchTasks(h.what, tasks);
@@ -288,6 +350,39 @@ export default function VoiceScreen({
     return rest && rest.score >= 0.7 ? rest : null;
   }
 
+  /** Ready for a new task. */
+  function fresh(id: LineId = "scrap") {
+    stage.current = { k: "title" };
+    say(id, { act: id === "scrap" ? "nod" : "peek" });
+  }
+
+  function pick(to: "edit" | "remove" | "done", id?: LineId) {
+    stage.current = { k: "pick", to };
+    load().then((all) => {
+      const mine = all.filter((t) => (t.custom || (to === "done" && t.inDraw)) && (to !== "done" || t.available)).slice(0, 6);
+      say(id ?? ({ edit: "whichEdit", remove: "whichRemove", done: "whichDone" } as const)[to], {
+        act: "peek",
+        options: mine.map((t) => ({ label: t.title, run: () => { stage.current = { k: "ready" }; return to === "edit" ? askChange(t) : to === "remove" ? drop(t) : finish(t); } })),
+      });
+    });
+  }
+
+  function askChange(t: ClientTask) {
+    stage.current = { k: "change", task: t };
+    it.current = t;
+    setWords(t.title);
+    const set = (to: Change) => () => { stage.current = { k: "ready" }; return change(t, to); };
+    say("whatChange", {
+      act: "peek",
+      keepWords: true,
+      show: "What should I change? Say a new name, how often, or how hard.",
+      options: [
+        ...([["Daily", "daily"], ["Weekly", "weekly"], ["Monthly", "monthly"]] as [string, Repeat][]).filter(([, r]) => r !== t.repeat).map(([label, r]) => ({ label, run: set({ repeat: r }) })),
+        { label: "Open editor", run: () => { onClose(); onEdit(t); } },
+      ],
+    });
+  }
+
   function ask(id: LineId, show: string, yes: () => void, no: () => void) {
     stage.current = { k: "yesno", yes, no };
     const pick = (f: () => void | Promise<void>) => () => {
@@ -301,6 +396,7 @@ export default function VoiceScreen({
 
   /** Whatever was said becomes a task. The only question is how often. */
   async function begin(title: string, repeat: Repeat | null = null) {
+    stage.current = { k: "ready" };
     const u = repeat ? null : understand(title, true);
     const name = u?.kind === "add" ? u.title : title.charAt(0).toUpperCase() + title.slice(1);
     const often = repeat ?? (u?.kind === "add" ? u.repeat : null);
@@ -309,6 +405,7 @@ export default function VoiceScreen({
     };
     if (!alive.current) return;
     misses.current = 0;
+    // Said again, or said while another was unfinished: this one replaces it.
     const draft = { title: name, alloc };
     setWords(name);
     if (often) return save(draft, often);
@@ -317,16 +414,10 @@ export default function VoiceScreen({
   }
 
   const often_ = (draft: Draft): Option[] =>
-    ([["Daily", "daily"], ["Weekly", "weekly"], ["Monthly", "monthly"], ["Once", "once"]] as [string, Repeat][]).map(([label, r]) => ({ label, run: () => save(draft, r) }));
+    ([["Daily", "daily"], ["Weekly", "weekly"], ["Monthly", "monthly"], ["Once", "once"]] as [string, Repeat][]).map(([label, r]): Option => ({ label, run: () => save(draft, r) })).concat({ label: "No, scrap it", run: () => { misses.current = 0; return fresh(); } });
 
-  /** No clear answer to "how often": ask once more, then go with the likeliest. */
-  function unsure(draft: Draft) {
-    if (misses.current++ < 1) return say("oftenAgain", { act: "peek", keepWords: true, options: often_(draft) });
-    return save(draft, draft.alloc.repeat, "guessed");
-  }
-
-  /** `guessed`: Miimii chose how often. `quietly`: the same, but you're already on to something else. */
-  async function save(draft: Draft, repeat: Repeat, how?: "guessed" | "quietly") {
+  /** `guessed`: they told Miimii to choose how often. */
+  async function save(draft: Draft, repeat: Repeat, guessed = false) {
     stage.current = { k: "ready" };
     setMood("think");
     const res = await fetch("/api/tasks", {
@@ -345,11 +436,11 @@ export default function VoiceScreen({
     changed();
     it.current = (await load(true)).find((t) => t.key === key) ?? null;
     if (!alive.current) return;
-    if (how === "quietly") return sfx("coin");
+    justAdded.current = Date.now();
     setWords(draft.title);
     celebrate("coin");
-    say(how ? "guessed" : "added", {
-      show: how ? `Added, ${OFTEN[repeat]}. Tell me if that's wrong.` : `Added, ${OFTEN[repeat]}. Anything else?`,
+    say(guessed ? "guessed" : "added", {
+      show: guessed ? `Added, ${OFTEN[repeat]}. Tell me if that's wrong.` : `Added, ${OFTEN[repeat]}. Anything else?`,
       act: any("happy", "spin", "dance") as WispMood,
       keepWords: true,
       options: [{ label: "Undo", run: takeBack }, ...wakeOffer()],
@@ -458,18 +549,19 @@ export default function VoiceScreen({
     const clock = setInterval(() => {
       const now = Date.now();
       const s = stage.current;
-      // No answer to "how often?": ask once more, then pick.
+      // No answer to "how often?": ask once more, then leave the buttons up.
+      // Nothing is saved until there's an answer.
       if (s.k === "repeat" && asked.current && now - asked.current > ANSWER_WAIT) {
         asked.current = 0;
-        press(() => unsure(s.draft));
+        if (misses.current++ < 1) press(() => say("oftenAgain", { act: "peek", keepWords: true, options: often_(s.draft) }));
       }
       // Quiet for a minute: let the microphone, and the screen, rest.
-      if (now - lastSaid.current > QUIET_FOR && chat.current && s.k === "ready") {
+      if (now - lastSaid.current > QUIET_FOR && chat.current) {
         chat.current.end();
         chat.current = null;
         earNow.current = "closed";
         setEar("closed");
-        say("tapMe", { act: "wave" });
+        if (s.k === "ready") say("tapMe", { act: "wave" });
       }
     }, 1000);
 

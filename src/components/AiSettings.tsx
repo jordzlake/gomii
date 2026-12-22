@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { aiEnabled, setAiEnabled, useAiStatus } from "@/lib/ai/client";
 import { mascotEnabled, setMascotEnabled } from "./Mascot";
@@ -89,7 +90,7 @@ export default function AiSettings() {
           <div className="muted" style={{ fontSize: 14 }}>
             {!canHear
               ? "This browser can't listen. You can still type to Miimii."
-              : "Say it, then a task, without tapping. Listens while gomii is open on screen; some phones close the microphone after a while, then you tap Miimii instead. Your browser turns speech into text, and may use its own online service to do it."}
+              : "Say it, wait for the chirp, then tell Miimii what to do. It listens on this device while gomii is open on screen, as often as you like. After the chirp, your browser turns speech into text, and may use its own online service to do it."}
           </div>
         </div>
         <button
@@ -113,6 +114,13 @@ export default function AiSettings() {
           <div className="muted" style={{ fontSize: 14 }}>Your aims, interests and pace. They shape your lists and daily draw.</div>
         </div>
         <button className="btn btn--ghost btn--sm" onClick={() => window.dispatchEvent(new Event("gomii:about"))}>Update</button>
+      </div>
+      <div className="track-row panel panel--flat" style={{ marginTop: 10 }}>
+        <div>
+          <b>Trackers</b>
+          <div className="muted" style={{ fontSize: 14 }}>Meals, workouts and books. Choose which ones show on Today.</div>
+        </div>
+        <Link href="/track" className="btn btn--ghost btn--sm">Open</Link>
       </div>
       <div className="track-row panel panel--flat" style={{ marginTop: 10 }}>
         <div>
