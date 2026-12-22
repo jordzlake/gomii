@@ -56,7 +56,8 @@ export default function VoiceScreen({
   onEdit,
   onClose,
 }: {
-  start: { mode: "listen" | "say"; text?: string };
+  /** called: opened by her name rather than a tap. */
+  start: { mode: "listen" | "say"; text?: string; called?: boolean };
   /** Finish a task: shows the usual reward. */
   onDone: (t: ClientTask) => void;
   onEdit: (t: ClientTask) => void;
@@ -79,6 +80,8 @@ export default function VoiceScreen({
   const lastSaid = useRef(Date.now());
   const asked = useRef(0);
   const justAdded = useRef(0);
+  /** When she was called by name, until something is said or touched. */
+  const idle = useRef(start.called ? Date.now() : 0);
   const alive = useRef(true);
   const turn = useRef(0);
   const board = useRef<Promise<ClientTask[]> | null>(null);
@@ -112,7 +115,7 @@ export default function VoiceScreen({
 
   /**
    * Miimii says one of the recorded lines. `show` is what's written, which can
-   * name the task. Never waited for: you can talk over it.
+   * name the task. Never waited for: a tap cuts it short.
    */
   function say(id: LineId, o: { show?: string; options?: Option[]; act?: WispMood; keepWords?: boolean; then?: "close" } = {}) {
     const mine = ++turn.current;
@@ -177,6 +180,7 @@ export default function VoiceScreen({
       onInterim: (t) => {
         if (!alive.current) return;
         lastSaid.current = Date.now();
+        idle.current = 0;
         asked.current = 0; // they're answering
         interrupt();
         setMood("listen");
@@ -198,6 +202,7 @@ export default function VoiceScreen({
 
   /** Lines up a sentence, so talking quickly never loses anything. */
   function take(alts: string[]) {
+    idle.current = 0;
     lastSaid.current = Date.now();
     asked.current = 0;
     queue.current = queue.current.then(() => (alive.current ? hear.current(alts) : undefined)).catch(() => {
@@ -207,6 +212,7 @@ export default function VoiceScreen({
 
   /** The same line-up, for things tapped rather than said. */
   function press(run: () => void | Promise<void>) {
+    idle.current = 0;
     interrupt();
     asked.current = 0;
     setOptions([]);
@@ -587,6 +593,8 @@ export default function VoiceScreen({
         asked.current = 0;
         if (misses.current++ < 1) press(() => say("oftenAgain", { act: "peek", keepWords: true, options: often_(s.draft) }));
       }
+      // Came when nobody called, or they changed their mind: slip away again.
+      if (idle.current && now - idle.current > 12_000 && !document.querySelector(".vs-type")) return onClose();
       // Quiet for a minute: let the microphone, and the screen, rest.
       if (now - lastSaid.current > QUIET_FOR && chat.current) {
         chat.current.end();
@@ -623,6 +631,7 @@ export default function VoiceScreen({
 
   /** Tapping Miimii: done talking, be quiet, or start listening again. */
   function tap() {
+    idle.current = 0;
     interrupt();
     if (earNow.current === "closed") {
       if (stage.current.k === "ready") setLine("");

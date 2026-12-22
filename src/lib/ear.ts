@@ -4,7 +4,7 @@
 // "Hey Miimii" and everything said afterwards. It all happens on the device.
 
 type Msg = {
-  type: "ready" | "failed" | "progress" | "beat" | "name" | "interim" | "final" | "broken";
+  type: "ready" | "failed" | "progress" | "beat" | "name" | "interim" | "final" | "over" | "broken";
   what?: "name" | "talk";
   pct?: number;
   talk?: number;
@@ -21,6 +21,8 @@ export type Talker = {
   onOpen: () => void;
   /** began and ended: how long ago, in ms. */
   onText: (final: boolean, texts: string[], began: number, ended: number, called: boolean) => void;
+  /** What was heard while Miimii herself was speaking, her own words included. */
+  onOver?: (texts: string[]) => void;
   onBlocked: () => void;
 };
 export type Context = { stage?: string; mine?: string[]; line?: string; pool?: string[] };
@@ -46,7 +48,7 @@ const told = () => window.dispatchEvent(new Event("gomii:ear-load"));
 
 function boot() {
   if (worker) return worker;
-  worker = new Worker("/ear/worker.js?v=1", { type: "module" });
+  worker = new Worker("/ear/worker.js?v=2", { type: "module" });
   worker.onmessage = ({ data }: MessageEvent<Msg>) => heard(data);
   worker.onerror = () => {
     waiting.name?.(false);
@@ -91,6 +93,15 @@ export function loadEar(what: "name" | "talk"): Promise<boolean> {
 /** What someone is likely to say next. */
 export function expectWords(context: Context) {
   if (worker) worker.postMessage({ type: "expect", context });
+}
+
+/**
+ * Miimii starts or stops speaking. She doesn't listen to herself: whatever the
+ * microphone picks up meanwhile counts as silence. `late` is how long this
+ * device takes to turn sound into something you can hear, in ms.
+ */
+export function selfSpeaking(on: boolean, late = 0) {
+  worker?.postMessage({ type: "hers", on, at: Date.now(), tail: Math.min(1500, 220 + late) });
 }
 
 // -------------------------------------------------------------- Microphone
@@ -234,6 +245,9 @@ function heard(d: Msg) {
     case "interim":
     case "final":
       if (talker && d.talk === talks) talker.onText(d.type === "final", d.texts ?? [], d.ago ?? 0, d.ended ?? 0, Boolean(d.called));
+      return;
+    case "over":
+      if (talker && d.talk === talks) talker.onOver?.(d.texts ?? []);
       return;
     case "broken":
       return sync();

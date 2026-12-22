@@ -259,3 +259,9 @@ If the download fails, run `npm run ai:setup` again. Until then the app fetches 
 - When changing any script in `public/ear`, raise the `?v=` numbers in `src/lib/ear.ts` and `public/ear/worker.js`.
 
 Models: NVIDIA parakeet-tdt_ctc-110m, CC-BY-4.0 (4-bit weights, shortened position table); Silero VAD, MIT; openWakeWord melspectrogram and Google speech_embedding, Apache-2.0. Word list from wordfreq, CC-BY-SA 4.0. Runtime: ONNX Runtime Web, MIT.
+
+## v2.21: Miimii doesn't hear herself, and waits to be called
+
+- While Miimii is speaking, whatever the microphone picks up counts as silence. If you start talking before she's done, gomii looks back and keeps your part. Tap her to cut her short.
+- "Hey Miimii" now takes three things: the sound of it, the words when read, and a pause just before. In 2.4 hours of ordinary (computer-made) speech, false calls went from 12 to 1.
+- If she does come when nobody called, she leaves by herself after 12 quiet seconds.

@@ -6,8 +6,8 @@
 //
 // One microphone feeds both, and stays open, so nothing said is lost in between.
 import * as ort from "/hey/ort.wasm.min.mjs";
-import { Words, picture, readings } from "./decode.js?v=1";
-import { phrases } from "./phrases.js?v=1";
+import { Words, picture, readings } from "./decode.js?v=2";
+import { phrases } from "./phrases.js?v=2";
 
 ort.env.wasm.wasmPaths = new URL("/hey/", self.location.origin).href;
 ort.env.wasm.numThreads = 1;
@@ -149,6 +149,29 @@ function resampler(from) {
 const RING = RATE * 32;
 const ring = new Float32Array(RING);
 let total = 0;
+
+/** When Miimii was speaking, in wall-clock ms. Those moments are treated as silence. */
+let hers = [];
+/** Wall-clock time of sample 0, judged by the promptest arrivals: a busy moment only delays them. */
+let zero = null;
+let recent = [];
+function clock() {
+  const est = Date.now() - (total / RATE) * 1000;
+  recent.push(est);
+  if (recent.length > 400) recent = recent.slice(-300);
+  zero = Math.min(...recent.slice(-300));
+}
+function silence(out, from) {
+  if (zero === null) return out;
+  for (const h of hers) {
+    if (h.keep) continue;
+    const a = Math.max(0, Math.floor(((h.from - zero) / 1000) * RATE) - from);
+    const b = Math.min(out.length, h.to === Infinity ? out.length : Math.ceil(((h.to - zero) / 1000) * RATE) - from);
+    if (b > a) out.fill(0, a, b);
+  }
+  return out;
+}
+
 function hold(x) {
   for (let i = 0; i < x.length; i++) ring[(total + i) % RING] = x[i];
   total += x.length;
@@ -157,13 +180,13 @@ function cut(from, to) {
   from = Math.max(from, total - RING, 0);
   const out = new Float32Array(Math.max(0, to - from));
   for (let i = 0; i < out.length; i++) out[i] = ring[(from + i) % RING];
-  return out;
+  return silence(out, from);
 }
 
 // ------------------------------------------------------------------- Words
 
 /** The best few readings of some sound. */
-async function read(x, by = words) {
+async function read(x, by = words, most = 3) {
   // Quiet speakers and far-away phones: bring it up to a normal level.
   let top = 0;
   for (const v of x) top = Math.max(top, Math.abs(v));
@@ -175,7 +198,7 @@ async function read(x, by = words) {
   });
   const lp = out[talk.outputNames[0]];
   const all = readings(lp.data, lp.dims[1], lp.dims[2], pieces, by);
-  return all.filter((r, i) => r.text && (i === 0 || r.score > all[0].score - 3)).slice(0, 3);
+  return all.filter((r, i) => r.text && (i === 0 || r.score > all[0].score - 3)).slice(0, most);
 }
 
 // ---------------------------------------------------------------- The name
@@ -185,7 +208,7 @@ const LOOK = 76;
 const KEEP = LOOK + 15 * 8;
 const n = {};
 function freshName(at) {
-  Object.assign(n, { at, floor: 200, awake: 0, stale: 16, before: 0, checked: 0, mel: Array.from({ length: KEEP }, () => new Float32Array(32)), feats: [] });
+  Object.assign(n, { at, from: at, maybe: null, floor: 200, awake: 0, stale: 16, before: 0, checked: 0, mel: Array.from({ length: KEEP }, () => new Float32Array(32)), feats: [] });
 }
 
 function judge(features) {
@@ -215,13 +238,21 @@ async function feature(end) {
   return Float32Array.from(out[speech.outputNames[0]].data);
 }
 
-/** Ways the words come out when someone says "Hey Miimii". */
-const CALLED = /\b(?:hey|hi|hay|hello|ey|a|okay|ok|he|they|pay|harry) (?:mimi|mi mi|me me|mee mee|meemee|mimmy|mimmie|mini|mimmi|meme|memes|mi me|me mi|mimis|miimii|mim|mime|mi|mimic|nimi|mimy|mimius|me mid|me it|me may|me man|me are|me areas|me mayor)\b|^(?:mimi|meemee|miimii|amimi|amimy)\b/;
+// Hearing "Hey Miimii" takes agreement: the network that knows the sound of it,
+// the words that come out when it's read, and a pause before it.
+const NAMES = "(?:mimi|mi mi|me me|mee mee|meemee|mimmy|mimmie|mimmi|mimis|miimii|mi me|me mi|mimy|mim|mimius|nimi|amimi)";
+/** Reads as her name. */
+const CALLED = new RegExp(`^(?:hey|hi|hay|hello|ey|okay|ok|a|pay|he) ${NAMES}\\b|^(?:mimi|meemee|miimii|amimi|amimy)\\b`);
+/** Close to it: enough when the network is nearly certain. */
+const NEARLY = /^(?:hey|hi|hay|ey|a|h|pay|he|amy|emmy|amimy|tell|harry)? ?(?:m\w*|amimy|me \w+)\b/;
+/** Clearly something else. */
+const ANOTHER = /\b(?:meaning|means|mean|maybe|meet|man|money|mary|molly|mike|too|marie|meeting|mister|millie|maisie|my|made|make|more|remember|family|may i|many|much|need|please)\b/;
 /** While waiting for her name, that's the thing to listen for, along with what it's often confused with. */
 const CALLS = [["hey mimi", 60], ["hey mimi add a task", 10], ["hey maybe", 4], ["hey mommy", 4], ["hey mum", 4], ["hey me too", 6], ["hey mary", 3], ["hey man", 4], ["hey there", 4], ["hey buddy", 3], ["hey baby", 3], ["hey siri", 3], ["hey", 10]];
 let calls;
 
 async function nameStep() {
+  if (n.maybe && n.at >= n.maybe.at + RATE / 4) await decide();
   const x = cut(n.at - 480, n.at + STEP).map((v) => v * 32767);
   n.at += STEP;
   const s = new Float32Array(480 + STEP);
@@ -248,18 +279,52 @@ async function nameStep() {
   n.feats = n.feats.slice(-16);
   if (n.feats.length < 16) return;
   const p = judge(n.feats);
-  const sure = Math.min(p, n.before);
-  n.before = p;
-  let yes = sure > name.over;
-  // Not certain: read the words to make sure, so quiet or accented calls count too.
-  if (!yes && talk && p > 0.012 && n.at - n.checked > RATE * 0.4) {
+  if (n.maybe) n.maybe.peak = Math.max(n.maybe.peak, p);
+  else if (p > 0.012 && n.at - n.checked > RATE * 0.4 && n.at > calledAt + RATE * 2 && n.at > n.from + RATE * 1.5) {
     n.checked = n.at;
-    yes = (await read(cut(n.at - RATE * 1.9, n.at), calls)).some((r) => CALLED.test(r.text));
+    // Give the word time to finish: "Hey mea..." may be "Hey, meaning".
+    n.maybe = { at: n.at, peak: Math.max(p, n.before) };
   }
-  if (yes && mode === "name" && n.at > calledAt + RATE * 2) {
-    calledAt = n.at;
+  n.before = p;
+}
+
+async function decide() {
+  const { at, peak } = n.maybe;
+  n.maybe = null;
+  const end = at + RATE / 4;
+  if (peak < 0.05) return;
+  if (!(await afterQuiet(end))) return;
+  let yes = peak > 0.85;
+  if (talk) {
+    const all = await read(cut(end - Math.round(RATE * 2.15), end), calls, 5);
+    yes = all.length > 0 && !ANOTHER.test(all[0].text) && (all.some((r) => r.score >= all[0].score - 1 && CALLED.test(r.text)) || (peak > 0.7 && all.some((r) => NEARLY.test(r.text))));
+  }
+  if (yes && mode === "name") {
+    calledAt = at;
     postMessage({ type: "name" });
   }
+}
+
+/** Calling someone starts after a pause. The same sounds in the middle of talk, or on TV, don't count. */
+async function afterQuiet(end) {
+  const x = cut(end - Math.round(RATE * 2.65), end);
+  let h = tensor("float32", new Float32Array(128), [2, 1, 64]);
+  let c = h;
+  const on = [];
+  for (let i = 0; i + 512 <= x.length; i += 512) {
+    if (!voice) return true;
+    const out = await run(voice, { x: tensor("float32", x.slice(i, i + 512), [1, 512]), h, c });
+    h = out.new_h;
+    c = out.new_c;
+    on.push(out.prob.data[0] > 0.4);
+  }
+  let i = on.lastIndexOf(true);
+  const last = i;
+  for (let still = 0; i >= 0; i--) {
+    still = on[i] ? 0 : still + 1;
+    if (still >= 6) return (last - i - 5) * 0.032 <= 1.6;
+  }
+  return false;
 }
 
 // ------------------------------------------------------------- Conversation
@@ -283,6 +348,35 @@ const WHOLE = /^(?:(?:every|once|twice|\w+ times) (?:a |single )?\w+|daily|weekl
 
 const message = (type) => postMessage({ type, talk: talkId, texts: v.best.map((r) => r.raw || r.text), ago: ((total - v.from) / RATE) * 1000, ended: ((total - v.end) / RATE) * 1000, called: v.from < calledAt });
 
+/**
+ * Someone may start talking before Miimii has finished. Her line is silenced, so
+ * once it's over, look back: if they're still going, bring back the whole thing
+ * (gomii takes her words off the front). If they said it all while she spoke,
+ * send what was heard, and only clear answers and commands count.
+ */
+async function overlap() {
+  const h = hers.find((x) => x.to !== Infinity && !x.seen);
+  if (!h || zero === null) return;
+  const place = (ms) => Math.max(0, Math.round(((ms - zero) / 1000) * RATE));
+  const to = place(h.to);
+  if (v.at < to + RATE * 0.35) return;
+  h.seen = true;
+  const from = place(h.from);
+  if (v.at - from > RATE * 20) return;
+  if (v.on && v.first <= to + RATE * 0.3) {
+    h.keep = true;
+    v.from = Math.min(v.from, from);
+    v.seen = 0;
+    return;
+  }
+  if (v.on || v.run) return; // a fresh sentence has begun; nothing was lost
+  h.keep = true;
+  const x = cut(from, to);
+  h.keep = false;
+  const texts = (await read(x)).map((r) => r.raw || r.text);
+  if (texts.length) postMessage({ type: "over", talk: talkId, texts });
+}
+
 async function talkStep(flush) {
   if (!flush) {
     const x = cut(v.at, v.at + HOP);
@@ -292,7 +386,7 @@ async function talkStep(flush) {
     v.c = out.new_c;
     const p = out.prob.data[0];
     if (p > (v.on ? 0.3 : 0.45)) {
-      v.run++;
+      if (!v.run++ && !v.on) v.first = v.at;
       if (!v.on && v.run >= 2) {
         v.on = true;
         v.from = Math.max(v.floor ?? 0, v.at - Math.round(RATE * 0.5));
@@ -303,6 +397,7 @@ async function talkStep(flush) {
       if (v.on) v.end = v.at;
     } else v.run = 0;
   }
+  if (!flush) await overlap();
   if (!v.on) return;
 
   const hush = v.at - v.end;
@@ -381,6 +476,7 @@ function feeder(id) {
       convert = resampler(from);
     }
     hold(convert(x));
+    clock();
     // Proof of life: gomii reopens the microphone when these stop.
     if (total - beat > RATE / 2) {
       beat = total;
@@ -421,6 +517,7 @@ onmessage = async ({ data: d }) => {
     }
     case "mic": {
       const feed = feeder(++feedId);
+      recent = []; // a new microphone keeps its own time
       if (d.stream) drain(d.stream, feed).catch(() => undefined);
       else d.port.onmessage = (e) => feed(e.data, d.rate);
       break;
@@ -442,6 +539,11 @@ onmessage = async ({ data: d }) => {
       flush = false;
       mode = d.mode;
       work();
+      break;
+    case "hers":
+      if (d.on) hers.push({ from: d.at - 40, to: Infinity });
+      else for (const h of hers) if (h.to === Infinity) h.to = d.at + d.tail;
+      hers = hers.slice(-12);
       break;
     case "expect":
       Object.assign(context, d.context);

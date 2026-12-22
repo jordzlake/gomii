@@ -73,7 +73,7 @@ export default function Mascot() {
   const flow = useTaskFlow();
   const tips = useTips();
   const [on, setOn] = useState(false);
-  const [talk, setTalk] = useState<{ mode: "listen" | "say"; text?: string; n: number } | null>(null);
+  const [talk, setTalk] = useState<{ mode: "listen" | "say"; text?: string; called?: boolean; n: number } | null>(null);
   const [bubble, setBubble] = useState<string | null>(null);
   const [mood, setMood] = useState<WispMood>("idle");
   const [ear, setEar] = useState<EarState>("off");
@@ -229,7 +229,7 @@ export default function Mascot() {
       setBubble(null);
       sfx("chirp");
       if (btn.current) shockwave(...centreOf(btn.current), { count: 22, speed: 5 });
-      setTalk((t) => ({ mode: rest.length > 2 ? "say" : "listen", text: rest, n: (t?.n ?? 0) + 1 }));
+      setTalk((t) => ({ mode: rest.length > 2 ? "say" : "listen", text: rest, called: true, n: (t?.n ?? 0) + 1 }));
     });
     return () => {
       window.removeEventListener("gomii:ear", sync);

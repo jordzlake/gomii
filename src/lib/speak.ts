@@ -5,6 +5,7 @@
 // talking to Miimii.
 
 import { LINES, type LineId } from "@/data/miimiiLines";
+import { isPhone, selfSpeaking } from "./ear";
 import { audioContext, soundEnabled } from "./sound";
 
 export type { LineId };
@@ -90,16 +91,19 @@ export async function speak(line: LineId | ReturnType<typeof pickLine>): Promise
     src.buffer = buf;
     src.connect(gain).connect(a.destination);
     let over = false;
+    const late = ((a.outputLatency || (isPhone() ? 0.2 : 0.05)) + (a.baseLatency || 0)) * 1000;
     const end = () => {
       if (over) return;
       over = true;
       clearTimeout(limit);
+      selfSpeaking(false, late);
       if (playing?.src === src) playing = null;
       resolve();
     };
     const limit = setTimeout(end, l.long * 1000 + 800);
     src.onended = end;
     playing = { src, gain, end };
+    selfSpeaking(true);
     src.start(0, l.at, l.long);
   });
 }

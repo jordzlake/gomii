@@ -246,6 +246,10 @@ function alike(x: string, y: string) {
   return 1 - row[y.length] / Math.max(x.length, y.length) > 0.3;
 }
 
+/** Unmistakable enough to act on, even said over Miimii. */
+const CLEAR =
+  /^(?:(?:add|edit|remove|delete|finish) (?:a |another |my )?(?:new )?tasks?\b.*|(?:make it |do it )?(?:every|once|twice|\w+ times)(?: a| per| single| other)* (?:days?|weeks?|months?|years?|nights?|mornings?|evenings?|weekdays?|weekends?|\w+days?)|(?:make it )?(?:daily|weekly|monthly|yearly)|(?:just )?once|no|nope|no i said .+|undo|scrap (?:it|that)|stop|cancel|never mind)$/i;
+
 /** Cuts Miimii's line off the front, even where it was misheard or she was interrupted. */
 export function afterLine(heard: string, spoken: string) {
   const raw = heard.trim().split(/\s+/);
@@ -289,22 +293,25 @@ function ownConverse(o: Hears): Conversation {
   let before = "";
   let lineEnd = 0;
   let shown = "";
-  const phone = isPhone();
 
   const clean = (text: string, began: number, ended: number, called: boolean) => {
     const now = Date.now();
     let t = text.replace(CALL, "");
     // Her name came out as something else ("Hey Mindy"): drop it all the same.
     if (called && t === text) t = t.split(/\s+/).length < 3 ? "" : t.replace(/^\W*(?:hey|hi|hay|hello|ey)\s+\S+\s*/i, "");
-    if (line && now - began < lineEnd + 400) {
+    // Her voice is already silenced (ear.ts). This is for speakers that play it late, such as Bluetooth.
+    if (line && now - began < lineEnd + 900) {
       const all = t;
       t = afterLine(all, line);
-      if (t === all && before) t = afterLine(afterLine(all, before), line);
-      // Two of her lines run together: everything up to her last words is hers.
+      if (t === all && before) t = afterLine(all, before);
       for (const l of [before, line]) t = afterEnding(t, l);
-      // Phones hear Miimii herself. A stray word from while she spoke is hers, misheard.
-      if (phone && now - ended < lineEnd + 400 && t.split(/\s+/).length < 2) t = "";
+      // One word in common is chance: "okay" can be yours.
+      if (all.split(/\s+/).length - (t ? t.split(/\s+/).length : 0) < 2) t = all;
+      // A stray word right at the end of her line is hers, misheard.
+      else if (now - ended < lineEnd + 900 && t.split(/\s+/).length < 2 && !CLEAR.test(t)) t = "";
     }
+    // "No, I said..." begun while she was still talking.
+    t = t.trim().replace(/^(?:i )?said (?=\w)/i, "I said ");
     // A leftover word before a clear command.
     t = t.trim().replace(/^\S+ (?=(?:add|edit|remove|delete|finish) (?:a |another )?task\b)/i, "");
     // Breaths and clicks that came out as a tiny word.
@@ -325,6 +332,21 @@ function ownConverse(o: Hears): Conversation {
         o.onState("closed");
         o.onBlocked("blocked");
       },
+      onOver: (texts) => {
+        if (!line) return;
+        for (const x of texts) {
+          const t = afterLine(x, line).trim();
+          const hers = norm(line).split(" ");
+          const all = norm(x).split(" ");
+          const yours = norm(t).split(" ").filter(Boolean);
+          const own = all.length - yours.length;
+          // Either she wasn't picked up at all, or her last word was, in full:
+          // then whatever follows really is yours.
+          const without = own === 0 && yours.filter((w) => hers.includes(w)).length <= yours.length / 4;
+          if (!without && all[own - 1] !== hers[hers.length - 1]) continue;
+          if (CLEAR.test(yours.join(" ")) || yours.length >= (without ? 2 : 3)) return o.onHeard([t]);
+        }
+      },
       onText: (final, texts, began, ended, called) => {
         const t = Array.from(new Set(texts.map((x) => clean(x, began, ended, called)).filter((x) => x.length > 1)));
         if (!final) {
@@ -332,6 +354,9 @@ function ownConverse(o: Hears): Conversation {
           return;
         }
         shown = "";
+        // "Add a task" and "edit a task" sound alike. When it could be either, it's nearly always "add".
+        const add = t.findIndex((x) => /^add (?:a )?task$/i.test(x));
+        if (add > 0 && /^edit (?:a )?task$/i.test(t[0])) t.unshift(...t.splice(add, 1));
         if (t.length) o.onHeard(t);
       },
     });
@@ -346,7 +371,6 @@ function ownConverse(o: Hears): Conversation {
         before = Date.now() - lineEnd < 4000 || lineEnd === Infinity ? line : "";
         line = said;
         lineEnd = Infinity;
-        if (phone) expectWords({ line: said });
       } else if (lineEnd === Infinity) lineEnd = Date.now();
     },
     pause: (ms) => {
